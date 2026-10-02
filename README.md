@@ -9,7 +9,7 @@ and a static website that presents all of it like a broadcast analyst's desk.
 Every number on the site comes from the project's own code. Predictions are probabilities, not verdicts,
 and every forecast shown is made only from matches played before it.
 
-**Live site: https://YOUR-USERNAME.github.io/YOUR-REPO/** (published from `web/` by GitHub Actions on every push)
+**Live site: **https://aniketh-droid.github.io/premiere_league/** (published from `web/` by GitHub Actions on every push)
 
 ![The home page](docs/img/home.jpg)
 
