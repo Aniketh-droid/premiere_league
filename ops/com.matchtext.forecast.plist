@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Hourly live-forecast job: refresh results, log due forecasts, score finished ones.
+     Install:   cp ops/com.matchtext.forecast.plist ~/Library/LaunchAgents/ && launchctl load ~/Library/LaunchAgents/com.matchtext.forecast.plist
+     Remove:    launchctl unload ~/Library/LaunchAgents/com.matchtext.forecast.plist -->
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>com.matchtext.forecast</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>__PYTHON__</string>
+    <string>-m</string>
+    <string>forecast.live</string>
+    <string>run</string>
+  </array>
+  <key>WorkingDirectory</key><string>__REPO__</string>
+  <key>StartInterval</key><integer>3600</integer>
+  <key>RunAtLoad</key><true/>
+  <key>StandardOutPath</key><string>__REPO__/data/forecasts/job.log</string>
+  <key>StandardErrorPath</key><string>__REPO__/data/forecasts/job.log</string>
+</dict>
+</plist>

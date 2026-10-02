@@ -1,0 +1,196 @@
+{
+ "since": "2026-09-24T17:25:40+00:00",
+ "entries": 20,
+ "chain_ok": true,
+ "model": "d25da0b230df",
+ "stages": {
+  "early": {
+   "logged": 20,
+   "scored": 0,
+   "model_rps": null,
+   "naive_rps": null,
+   "market_rps": null,
+   "vs_market": null,
+   "vs_market_ci": null
+  },
+  "lineup": {
+   "logged": 0,
+   "scored": 0,
+   "model_rps": null,
+   "naive_rps": null,
+   "market_rps": null,
+   "vs_market": null,
+   "vs_market_ci": null
+  }
+ },
+ "recent": [
+  {
+   "match_id": 5795484,
+   "kickoff": "2026-10-19T19:00:00Z",
+   "home": 8586,
+   "away": 8669,
+   "probs": [
+    0.4523,
+    0.304,
+    0.2437
+   ],
+   "made_at": "2026-09-29T02:37:28+00:00",
+   "hash": "08bce6df03",
+   "result": null
+  },
+  {
+   "match_id": 5795483,
+   "kickoff": "2026-10-18T15:30:00Z",
+   "home": 10203,
+   "away": 9825,
+   "probs": [
+    0.1992,
+    0.2944,
+    0.5064
+   ],
+   "made_at": "2026-09-27T16:36:01+00:00",
+   "hash": "028d46849b",
+   "result": null
+  },
+  {
+   "match_id": 5795475,
+   "kickoff": "2026-10-18T13:00:00Z",
+   "home": 8678,
+   "away": 8472,
+   "probs": [
+    0.4605,
+    0.2635,
+    0.276
+   ],
+   "made_at": "2026-09-27T14:26:40+00:00",
+   "hash": "2769548864",
+   "result": null
+  },
+  {
+   "match_id": 5795477,
+   "kickoff": "2026-10-18T13:00:00Z",
+   "home": 10204,
+   "away": 9826,
+   "probs": [
+    0.5435,
+    0.2357,
+    0.2207
+   ],
+   "made_at": "2026-09-27T14:26:40+00:00",
+   "hash": "b8eee5312a",
+   "result": null
+  },
+  {
+   "match_id": 5795480,
+   "kickoff": "2026-10-18T13:00:00Z",
+   "home": 8463,
+   "away": 10260,
+   "probs": [
+    0.3903,
+    0.2663,
+    0.3434
+   ],
+   "made_at": "2026-09-27T14:26:40+00:00",
+   "hash": "49e506b118",
+   "result": null
+  },
+  {
+   "match_id": 5795482,
+   "kickoff": "2026-10-17T16:30:00Z",
+   "home": 10261,
+   "away": 10252,
+   "probs": [
+    0.4549,
+    0.2588,
+    0.2863
+   ],
+   "made_at": "2026-09-27T05:48:00+00:00",
+   "hash": "c89cbd9a9d",
+   "result": null
+  },
+  {
+   "match_id": 5795476,
+   "kickoff": "2026-10-17T14:00:00Z",
+   "home": 9937,
+   "away": 8650,
+   "probs": [
+    0.3527,
+    0.2661,
+    0.3813
+   ],
+   "made_at": "2026-09-26T14:31:34+00:00",
+   "hash": "07cc92ab60",
+   "result": null
+  },
+  {
+   "match_id": 5795479,
+   "kickoff": "2026-10-17T14:00:00Z",
+   "home": 9879,
+   "away": 8667,
+   "probs": [
+    0.4312,
+    0.2928,
+    0.276
+   ],
+   "made_at": "2026-09-26T14:31:34+00:00",
+   "hash": "582d1983bd",
+   "result": null
+  },
+  {
+   "match_id": 5795481,
+   "kickoff": "2026-10-17T14:00:00Z",
+   "home": 8456,
+   "away": 9902,
+   "probs": [
+    0.7389,
+    0.1597,
+    0.1014
+   ],
+   "made_at": "2026-09-26T14:31:34+00:00",
+   "hash": "70801049c0",
+   "result": null
+  },
+  {
+   "match_id": 5795478,
+   "kickoff": "2026-10-17T11:30:00Z",
+   "home": 8668,
+   "away": 8455,
+   "probs": [
+    0.38,
+    0.2783,
+    0.3417
+   ],
+   "made_at": "2026-09-26T14:31:34+00:00",
+   "hash": "a22af9d8e7",
+   "result": null
+  },
+  {
+   "match_id": 5795468,
+   "kickoff": "2026-10-12T19:00:00Z",
+   "home": 8669,
+   "away": 10261,
+   "probs": [
+    0.307,
+    0.2733,
+    0.4198
+   ],
+   "made_at": "2026-09-24T17:25:40+00:00",
+   "hash": "20fee36945",
+   "result": null
+  },
+  {
+   "match_id": 5795472,
+   "kickoff": "2026-10-11T15:30:00Z",
+   "home": 8650,
+   "away": 8456,
+   "probs": [
+    0.3754,
+    0.2628,
+    0.3618
+   ],
+   "made_at": "2026-09-24T17:25:40+00:00",
+   "hash": "98f05b4732",
+   "result": null
+  }
+ ]
+}

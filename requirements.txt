@@ -1,0 +1,5 @@
+# Python 3.11+. The website itself has no build step and no Python dependencies.
+requests>=2.31      # FotMob (free) and the Parse.bot fallback
+numpy>=1.26         # models, simulation, analysis
+scipy>=1.11         # Poisson / Dixon-Coles fitting
+scikit-learn>=1.3   # player styles (k-means) and the "what decided it" regression

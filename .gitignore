@@ -1,0 +1,20 @@
+# Local data: rebuilt from FotMob by the ingest scripts (see README)
+data/*.db
+data/raw/
+data/forecasts/job.log
+
+# Written during live matches by `python -m ingest.live`
+web/data/live/
+web/data/live.json
+
+# Secrets
+ingest/secrets.py
+.env
+
+# Tooling
+__pycache__/
+*.pyc
+.DS_Store
+.impeccable/review/
+.impeccable/questions/
+.impeccable/hook.cache.json

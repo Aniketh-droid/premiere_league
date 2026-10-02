@@ -1,0 +1,37 @@
+# Publishes the static site in web/ to GitHub Pages on every push to main.
+# The site needs no build: it is plain HTML, CSS and JavaScript reading the exported JSON in web/data/.
+name: Deploy site to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/configure-pages@v5
+      - name: Package the site (Python sources stay out of the published files)
+        run: |
+          mkdir _site
+          cp -R web/index.html web/style.css web/*.js web/fonts web/vendor web/img web/data _site/
+          touch _site/.nojekyll
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - id: deployment
+        uses: actions/deploy-pages@v4

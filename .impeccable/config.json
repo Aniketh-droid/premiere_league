@@ -1,0 +1,17 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "clipped-overflow-container",
+        "value": "*",
+        "files": [
+          "web/index.html"
+        ],
+        "createdAt": "2026-09-24T08:09:31.892Z",
+        "reason": "assistant triage: only clips are .cover (decorative floodlight/pitch-strip sprites meant to be cropped) and html/body overflow-x:clip (stops a rotated sticker widening the 390px layout); the page has no tooltips, menus or popovers"
+      }
+    ]
+  }
+}
