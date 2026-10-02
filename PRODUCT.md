@@ -4,9 +4,9 @@
 
 ## Platform
 
-web
 
-## Stack
+
+## Web Stack
 
 Static site in the repo: a Python export script turns `data/epl.db` plus model
 outputs into JSON; plain HTML/CSS/JS under `web/`, no framework, no build step.
