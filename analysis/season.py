@@ -343,3 +343,67 @@ def star_dependency(conn, season, ens, names, n=5):
                     "text": f"{names.get(star['player_id'], '?')} is involved in {round(share * 100)}% of {names[t]}'s expected goals and assists this season.{rating}"})
     out.sort(key=lambda r: -r["share"])
     return out[:n]
+
+
+# ---------------------------------------------------------------- the deserved table
+
+def _match_xpts(conn, m):
+    """(home xPts, away xPts) from replaying the match's shots; None when the match has no shots."""
+    from analysis.match_report import match_shots, xg_verdict
+    v = xg_verdict(match_shots(conn, m["match_id"]), m["home_team_id"])
+    return tuple(v["xpts"]) if v else None
+
+
+def deserved_table(conn, season, upto=None):
+    """Points against deserved points: every match's shots replayed with their xG, summed per club.
+    upto: only matches before this date (for the predictive check)."""
+    q = "SELECT * FROM matches WHERE season = ? AND status = 'finished'" + (" AND date_utc < ?" if upto else "")
+    rows = {}
+    for m in conn.execute(q, (season, upto) if upto else (season,)):
+        x = _match_xpts(conn, m)
+        if x is None:
+            continue
+        hg, ag = m["home_goals_ft"], m["away_goals_ft"]
+        for t, xp, gf, ga in ((m["home_team_id"], x[0], hg, ag), (m["away_team_id"], x[1], ag, hg)):
+            r = rows.setdefault(t, {"team_id": t, "played": 0, "pts": 0, "xpts": 0.0})
+            r["played"] += 1
+            r["pts"] += 3 if gf > ga else 1 if gf == ga else 0
+            r["xpts"] += xp
+    out = sorted(rows.values(), key=lambda r: -r["xpts"])
+    for i, r in enumerate(out, 1):
+        r["xpts"] = round(r["xpts"], 1)
+        r["gap"] = round(r["pts"] - r["xpts"], 1)          # + = more points than the chances deserved
+        r["deserved_pos"] = i
+    return out
+
+
+def deserved_check(conn, seasons):
+    """Does the deserved table after half a season predict second-half points per game better than
+    the real table does? Returns mean absolute error of each, pooled over the seasons."""
+    err = {"pts": [], "xpts": []}
+    for s in seasons:
+        dates = [r[0] for r in conn.execute("SELECT date_utc FROM matches WHERE season = ? AND status = 'finished' ORDER BY date_utc", (s,))]
+        if len(dates) < 380:
+            continue
+        mid = dates[190]
+        first = {r["team_id"]: r for r in deserved_table(conn, s, upto=mid)}
+        full = {r["team_id"]: r for r in deserved_table(conn, s)}
+        for t, a in first.items():
+            b = full[t]
+            later = (b["pts"] - a["pts"]) / max(1, b["played"] - a["played"])
+            err["pts"].append(abs(a["pts"] / a["played"] - later))
+            err["xpts"].append(abs(a["xpts"] / a["played"] - later))
+    return {k: round(float(np.mean(v)), 3) for k, v in err.items()}, len(err["pts"])
+
+
+if __name__ == "__main__":
+    from ingest import db
+    from ingest.constants import SEASONS
+    conn = db.connect()
+    seasons = [r[0] for r in conn.execute("SELECT DISTINCT season FROM matches ORDER BY season")]
+    e, n = deserved_check(conn, seasons)
+    print(f"second-half points a game, predicted from the first half ({n} club-seasons): mean abs error "
+          f"real table {e['pts']}, deserved table {e['xpts']}")
+    assert e["xpts"] < e["pts"], "the deserved table no longer predicts better than the real one: change the page's wording"
+    for r in deserved_table(conn, max(SEASONS))[:5]:
+        print(r)

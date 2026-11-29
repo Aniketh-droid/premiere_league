@@ -1,10 +1,12 @@
 // The match page: the flagship. Played matches get what decided it, the story, a minute-by-minute
 // replay of the analytical state, and the autopsy (goals, what changed, the counterfactual,
 // radar, touches). Upcoming matches get the forecast, team news, scorers and the context.
-import { state, h, json, team, chip, pairColours, inkOn, pct, num, signed, nb, date, fullDate, icon, sign, lowerThird, note, fairOdds, ball } from "./core.js";
+import { state, h, json, team, chip, crest, pairColours, inkOn, pct, num, signed, nb, date, fullDate, icon, sign, lowerThird, note, fairOdds, ball } from "./core.js";
 import * as C from "./charts.js";
-import { scrollToEl, scrollTop, flip, moving } from "./motion.js";
+import { scrollToEl, scrollTop, moving } from "./motion.js";
 import { liveFile, showable, liveView } from "./live.js";
+
+const nth = (k) => `${k}${k % 100 >= 11 && k % 100 <= 13 ? "th" : { 1: "st", 2: "nd", 3: "rd" }[k % 10] || "th"}`;
 
 let current = null;   // the open match's data, for the autopsy overlay
 
@@ -18,7 +20,7 @@ export async function renderMatch(main, page, sub) {
   const [hc, ac] = pairColours(m.home, m.away);
   const M = { d, m, hc, ac, col: (id) => (id === m.home ? hc : ac), page };
   current = M;
-  document.title = `${team(m.home).short} ${m.status === "finished" ? `${m.hg}–${m.ag}` : "v"} ${team(m.away).short} · MATCHTEXT`;
+  document.title = `${team(m.home).short} ${m.status === "finished" ? `${m.hg}–${m.ag}` : "v"} ${team(m.away).short} · Full Time`;
   const L = await liveFile(page);
   if (showable(L)) {                     // a match being played now (or a demo replay): the live view leads
     const rest = d.kind === "played" ? PLAYED : UPCOMING;
@@ -46,7 +48,7 @@ function hero(M) {
     h("li", `${g.player}${g.penalty ? " (pen)" : ""}${g.own_goal ? " (og)" : ""} ${g.label}`)));
   const pm = d.pre_match;
   const tab = played ? (pm && pm.p_actual < 0.25 ? "SHOCK" : "FULL TIME") : "NEXT · UK TIME";
-  const slab = (id, c, side) => h(`div.bug-slab.${side}`, { vars: { "--c": c, "--ink": inkOn(c) } }, h("span.slab-code", team(id).code));
+  const slab = (id, c, side) => h(`a.bug-slab.${side}`, { href: `#club/${id}`, vars: { "--c": c, "--ink": inkOn(c) }, "aria-label": team(id).name }, crest(id, 112, "slab-crest"), h("span.slab-code", team(id).code));
   const core = played
     ? h("div.bug-core", h("span.hero-tab", { "data-tab": tab.toLowerCase().replace(/[^a-z]+/g, "-") }, tab), h("div.hero-score", h("b", m.hg), h("span.hero-dash", "–"), h("b", m.ag)))
     : h("div.bug-core", h("span.hero-tab", { "data-tab": "next" }, tab), h("div.hero-score.next", h("span.hero-when", date(m.date, true))));
@@ -56,7 +58,7 @@ function hero(M) {
   return h("section.hero", { vars: { "--hc": hc, "--ac": ac } },
     h("div.hero-inner",
       h("nav.crumbs", { "aria-label": "Breadcrumb" },
-        h("a", { href: "#/" }, "Matchday"), h("span", "›"), h("span", m.season), h("span", "›"), h("span", `Round ${m.round}`), h("span", "›"),
+        h("a", { href: "#/results" }, "Matches"), h("span", "›"), h("span", m.season), h("span", "›"), h("span", `Round ${m.round}`), h("span", "›"),
         h("span", { "aria-current": "page" }, `${team(m.home).short} ${played ? `${m.hg}–${m.ag}` : "v"} ${team(m.away).short}`)),
       h("div.hero-meta", h("span", `${fullDate(m.date)}${m.venue ? ` · ${m.venue}` : ""}`),
         played ? (d.checks?.length ? h("span.check.bad", { title: d.checks.join(" ") }, `Data check: ${d.checks.length} event ${d.checks.length === 1 ? "issue" : "issues"}`)
@@ -199,7 +201,9 @@ function storySec(M) {
         pm ? probStrip([pm.home, pm.draw, pm.away], m, M, "Before kick-off") : null,
         pm ? h("p.lede", `The forecast model, fitted on the ${pm.trained_on.toLocaleString("en-GB")} Premier League matches played between August 2021 and the day before this one, gave ${who} a ${pct(pm.p_actual)} chance and expected ${num(pm.xg_home)} goals to ${num(pm.xg_away)}. The exact ${m.hg}–${m.ag} was a 1-in-${Math.max(1, Math.round(1 / pm.score.p))} outcome.`) : null,
         d.xg_verdict ? probStrip([d.xg_verdict.home, d.xg_verdict.draw, d.xg_verdict.away], m, M, "On the chances") : null,
-        d.xg_verdict ? h("p.lede", `Replay these chances many times and ${team(m.home).short} win ${pct(d.xg_verdict.home)}, ${team(m.away).short} ${pct(d.xg_verdict.away)}, the draw ${pct(d.xg_verdict.draw)}.`) : null,
+        d.xg_verdict ? h("p.lede", `Replay every shot of the match with its xG as the chance of scoring, and ${team(m.home).short} win ${pct(d.xg_verdict.home)}, ${team(m.away).short} ${pct(d.xg_verdict.away)}, the draw ${pct(d.xg_verdict.draw)}`
+          + (d.xg_verdict.xpts ? `: the chances were worth ${d.xg_verdict.xpts[0].toFixed(1)} points to ${d.xg_verdict.xpts[1].toFixed(1)}` : "")
+          + (d.xg_verdict.p_score ? `. The ${m.hg}–${m.ag} came up ${pct(d.xg_verdict.p_score)} of the time; the chances' likeliest score was ${d.xg_verdict.top[0].h}–${d.xg_verdict.top[0].a}.` : ".")) : null,
         defining ? h("div.defining", { vars: { "--c": M.col(defining.team_id), "--ink": inkOn(M.col(defining.team_id)) } },
           h("div.defining-tab", h("small", "Defining moment"), h("b", defining.label)),
           h("p", `${defining.kind}: ${defining.player || ""}${defining.score ? `, ${nb(defining.score)}` : ""}. ${team(defining.team_id).short}'s chance of winning went from ${pct(defining.wp_before[defining.team_id === m.home ? 0 : 2])} to ${pct(defining.wp_after[defining.team_id === m.home ? 0 : 2])}.`)) : null,
@@ -251,12 +255,14 @@ function replaySec(M) {
 
   // ------------------------------------------------ one chart at a time, all on the same clock
   const wpHost = h("div.chart.wp"), xgHost = h("div.chart.xg"), moHost = h("div.chart.mo"), xiHost = h("div.xi-pitch");
+  let xiMin = end;
+  const xiRead = h("p.xi-read", "Point at or tap a player for his match so far.");
   const allEv = h("ol.rp-all", events.map((e) => h(`li.${e.kind}`, { vars: { "--c": M.col(e.team_id) }, "data-t": e.t },
     h("button", { type: "button", onclick: () => { pause(); seek(e.t); } }, h("b", e.label), h("span.ev-tab", evTab(e)), h("span", evText(e)), e.kind === "goal" ? h("strong", e.score) : null))));
   const TABS = [["wp", "Chance of winning", h("div", h("p.rp-tabnote", `${nm[0]} from the top, ${nm[1]} from the bottom; the band between is the draw.`), wpHost)],
     ["xg", "Expected goals", h("div", h("p.rp-tabnote", "Every shot's xG, added up as the game goes; dots mark goals."), xgHost)],
     ["mo", "Pressure", h("div", h("p.rp-tabnote", "FotMob's momentum: who was pushing, minute by minute."), mo.length ? moHost : note("No pressure data for this match."))],
-    ["xi", "Line-ups", h("div", h("p.rp-tabnote", "Where each player lined up; ringed players came off the bench."), xiHost)],
+    ["xi", "Line-ups", h("div", h("p.rp-tabnote", "Where each player lined up; ringed players came off the bench. Point at or tap a player."), xiHost, xiRead)],
     ["ev", "Every event", allEv]];
   let tab = "wp";
   const tabBar = h("div.rp-tabs", { role: "tablist" }, TABS.map(([k, l]) => h("button.rp-tab", { type: "button", role: "tab", "aria-selected": k === tab, "data-k": k, onclick: () => showTab(k) }, l)));
@@ -265,6 +271,17 @@ function replaySec(M) {
     tab = k;
     for (const b of tabBar.children) b.setAttribute("aria-selected", b.dataset.k === k);
     for (const p of tabBody.children) p.hidden = p.dataset.k !== k;
+  }
+
+  // ------------------------------------------------ a player on the line-up map: his match up to this minute
+  function sayXI(p, id) {
+    const w = xiMin, mine = (x) => x.player === p.name;
+    const sh = shots.filter((x) => mine(x) && x.t <= w), gl = goals.filter((g) => mine(g) && g.t <= w).length;
+    const on = subs.find((x) => x.in === p.name), off = subs.find((x) => x.out === p.name);
+    xiRead.replaceChildren(chip(id, M.col(id)), h("b", ` ${p.name}`), p.pos ? ` · ${{ G: "keeper", D: "defender", M: "midfielder", F: "forward" }[p.pos] || p.pos}` : "",
+      ` · by ${w}': ${gl ? `${gl} goal${gl > 1 ? "s" : ""}, ` : ""}${sh.length} shot${sh.length === 1 ? "" : "s"} (${sh.reduce((a, x) => a + (x.xg || 0), 0).toFixed(2)} xG)`,
+      on ? ` · on at ${on.label}` : "", off && off.t <= w ? ` · off at ${off.label}` : "",
+      p.rating ? h("span.xi-rt", ` · match rating ${p.rating.toFixed(1)}`) : "");
   }
 
   // ------------------------------------------------ state
@@ -296,8 +313,9 @@ function replaySec(M) {
     lastEl.replaceChildren(prev ? h("div.rp-ev-card", { vars: { "--c": M.col(prev.team_id) } }, h("span.rp-ev-tab", `${prev.label} ${evTab(prev)}`), h("span", evText(prev))) : h("span.rp-none", "Kick-off. Nothing has happened yet."));
     for (const li of allEv.children) li.classList.toggle("past", +li.dataset.t <= w);
     if (subs.some((s) => (s.t <= w) !== (s.t <= lastWhole)) || lastWhole < 0) C.lineups(xiHost, [
-      { formation: d.formations?.[m.home]?.formation, players: xiAt(m.home, w), colour: M.hc },
-      { formation: d.formations?.[m.away]?.formation, players: xiAt(m.away, w), colour: M.ac }], `Line-ups at ${w} minutes`);
+      { formation: d.formations?.[m.home]?.formation, players: xiAt(m.home, w), colour: M.hc, onPick: (p) => sayXI(p, m.home) },
+      { formation: d.formations?.[m.away]?.formation, players: xiAt(m.away, w), colour: M.ac, onPick: (p) => sayXI(p, m.away) }], `Line-ups at ${w} minutes`);
+    xiMin = w;
     lastWhole = w;
   }
   function update(tt, animate = false) {
@@ -421,19 +439,38 @@ function replaySec(M) {
 
 function numbersSec(M) {
   const { d, m } = M;
-  return sec("numbers", "04", "The numbers",
-    h("div.stat-cards", d.stats.map((st) => {
+  const R = d.stats.filter((st) => st.home_pct != null && st.away_pct != null);
+  const radarHost = h("div.num-radar"), say = h("p.num-say");
+  const lit = (k) => {
+    radarHost.querySelectorAll("[data-axis]").forEach((el) => el.classList.toggle("lit", el.dataset.axis === k));
+    radarHost.classList.toggle("lighting", !!k);
+    cards.querySelectorAll(".stat").forEach((el) => el.classList.toggle("lit", el.dataset.k === k));
+    const st = R.find((x) => x.key === k);
+    say.replaceChildren(...(st ? [h("b", st.label), ` · ${team(m.home).short} ${nth(st.home_pct)} percentile, ${team(m.away).short} ${nth(st.away_pct)}. `, st.meaning || ""]
+      : ["Each point is how this match ranks among every team performance in the league: the further out, the more of it. Point at an axis or a number."]));
+  };
+  if (R.length >= 3) requestAnimationFrame(() => {
+    C.radar(radarHost, R.map((st) => ({ key: st.key, label: st.label.replace(" (xG)", "") })),
+      [{ label: team(m.home).short, colour: M.hc, values: R.map((st) => st.home_pct) }, { label: team(m.away).short, colour: M.ac, values: R.map((st) => st.away_pct) }], { size: 320, morph: true });
+    radarHost.querySelectorAll("text[data-axis]").forEach((el) => { el.addEventListener("pointerenter", () => lit(el.dataset.axis)); el.addEventListener("pointerleave", () => lit(null)); });
+    lit(null);
+  });
+  const cards = h("div.stat-cards", d.stats.map((st) => {
       const tot = (Math.abs(st.home) + Math.abs(st.away)) || 1;
       const fmt = (v) => (st.key.includes("pct") ? `${Math.round(v)}%` : Number.isInteger(v) ? v : v.toFixed(2));
       const better = st.better === "home" ? 0 : st.better === "away" ? 1 : -1;
-      return h("div.stat",
+      return h("div.stat", { "data-k": st.key, onpointerenter: () => lit(st.key), onpointerleave: () => lit(null) },
         h("div.stat-row",
           h(`b.stat-v${better === 0 ? ".lead" : ""}`, fmt(st.home)),
           h("span.stat-label", st.label),
           h(`b.stat-v${better === 1 ? ".lead" : ""}`, fmt(st.away))),
         h("div.stat-bar", h("i", { style: { flexGrow: Math.abs(st.home) / tot }, vars: { "--c": M.hc } }), h("i", { style: { flexGrow: Math.abs(st.away) / tot }, vars: { "--c": M.ac } })),
         st.meaning ? h("p.stat-meaning", st.meaning) : null);
-    })),
+    }));
+  return sec("numbers", "04", "The numbers",
+    R.length >= 3 ? h("div.num-top", h("div.card.num-shape", h("h3.card-title", "The match in one shape", h("small", "percentile against every league performance")),
+      h("div.num-key", h("span", h("i", { vars: { "--c": M.hc } }), team(m.home).short), h("span", h("i", { vars: { "--c": M.ac } }), team(m.away).short)), radarHost, say)) : null,
+    cards,
     h("p.note", "Percentiles in each read compare with every team performance in the 2025/26 and 2026/27 seasons. Big chances are FotMob's own judgement, not an xG cut-off; ", h("a", { href: "#data/glossary" }, "every metric is defined on the data desk"), "."));
 }
 
@@ -487,7 +524,20 @@ function playersSec(M) {
         h("b.bench-r", { style: { background: toneFill(p.rating) } }, p.rating.toFixed(1)), h("span", C.shortName(p.name)), subT[p.name] != null ? h("small", `${subT[p.name]}'`) : null))
         : h("small.bench-none", "No substitute rated"));
   };
-  const best = [...d.players].filter((p) => p.rating).sort((a, b) => b.rating - a.rating)[0];
+  const rated = [...d.players].filter((p) => p.rating).sort((a, b) => b.rating - a.rating), best = rated[0];
+  const avg = (id) => { const x = rated.filter((p) => p.team_id === id && !p.sub); return x.length ? x.reduce((a, p) => a + p.rating, 0) / x.length : null; };
+  const depth = h("div.rate-depth",
+    h("div.card.rate-how", h("h3.card-title", "How a match rating is made"),
+      h("ol.how-steps",
+        h("li", h("b", "Everyone starts at 6.0"), "FotMob's rating begins each player at 6.0 and moves it with what he does, action by action."),
+        h("li", h("b", "Up"), "Goals and assists, chances made, shots on target, accurate passes into dangerous areas, duels and tackles won, interceptions, saves."),
+        h("li", h("b", "Down"), "Errors leading to shots or goals, losing the ball, missed big chances, fouls and cards, goals conceded while on the pitch."),
+        h("li", h("b", "How to read it"), "Around 6.5 is an ordinary game, 7 a good one, 8 and above a match-winning one. A substitute's rating covers only his minutes, so short cameos swing more."))),
+    h("div.card.rate-top", h("h3.card-title", "Best on the pitch", h("small", `team average: ${team(m.home).short} ${avg(m.home)?.toFixed(2) ?? "–"} · ${team(m.away).short} ${avg(m.away)?.toFixed(2) ?? "–"}`)),
+      h("ol.rate-list", rated.slice(0, 5).map((p) => h("li", { vars: { "--c": M.col(p.team_id) } },
+        h("b.rate-v", { style: { background: toneFill(p.rating) } }, p.rating.toFixed(1)),
+        h("span", h("b", p.name), h("small", line(p))),
+        p.delta != null ? h(`small.rate-d.${p.delta >= 0 ? "up" : "down"}`, `${p.delta >= 0 ? "+" : "−"}${Math.abs(p.delta).toFixed(1)} on his usual`) : null)))));
   return sec("players", "05", "Players",
     (d.player_notes || []).length ? h("div.notes", d.player_notes.map((n) => lowerThird(n.title, n.text, null, { colour: n.team_id ? M.col(n.team_id) : null }))) : null,
     h("div.card.rate-card",
@@ -495,6 +545,7 @@ function playersSec(M) {
         h("div.rate-key", ["8+", "7–8", "6–7", "under 6"].map((l, i) => h("span", h("i", { style: { background: ["#2fd27a", "#a6e8c2", "#c9d3ee", "#ff5a67"][i] } }), l)),
           h("span", h("i.k-up"), "well above his usual"), h("span", h("i.k-goal"), "goal"), h("span", h("b", "A"), "assist"))),
       host, read, h("div.benches", bench(m.home), bench(m.away))),
+    depth,
     note(`FotMob match ratings. Each player sits where FotMob's line-up drew him. Arrows mark a rating at least half a point above or below his own average before this match.${best ? ` Best on the pitch: ${best.name}, ${best.rating.toFixed(1)}.` : ""}`));
 }
 
@@ -594,7 +645,16 @@ function forecastSec(M) {
         h("h3.card-title", "Every score"),
         h("table.scoregrid", h("thead", h("tr", h("th", { scope: "col" }, h("span.sr", "Home goals down, away across")), grid[0].map((_, j) => h("th", { scope: "col" }, j)))),
           h("tbody", grid.map((row, i) => h("tr", h("th", { scope: "row" }, i), row.map((p, j) => h(`td${i === j ? ".diag" : ""}`, { vars: { "--a": (0.04 + 0.66 * (p / top)).toFixed(3) }, "data-hot": p / top > 0.55 ? "" : null, title: `${i}–${j}: ${pct(p, 1)}` }, p >= 0.01 ? pct(p) : "")))))),
-        h("p.note", `${team(m.home).short} goals down the side, ${team(m.away).short} across the top. Likeliest: ${P.top_scores.slice(0, 3).map((s) => `${s.h}–${s.a} (${pct(s.p)})`).join(", ")}.`))),
+        h("p.note", `${team(m.home).short} goals down the side, ${team(m.away).short} across the top.`),
+        (() => {
+          const best = (f) => { let b = null; P.grid.forEach((r, i) => r.forEach((p, j) => { if (f(i, j) && (!b || p > b.p)) b = { h: i, a: j, p }; })); return b; };
+          const hw = best((i, j) => i > j), dr = best((i, j) => i === j), aw = best((i, j) => i < j);
+          return h("div.fc-likely",
+            h("h4.sub-title", "The likeliest score of each result"),
+            h("ol", [[team(m.home).short, hw, P.home, M.hc], ["Draw", dr, P.draw, null], [team(m.away).short, aw, P.away, M.ac]].map(([l, x, po, c]) => h("li", { vars: c ? { "--c": c } : {} },
+              h("small", l === "Draw" ? "If it's a draw" : `If ${l} win`), h("b", `${x.h}–${x.a}`), h("span", `${pct(x.p)} · the result ${pct(po)}`)))),
+            h("p.note", `Why the single likeliest score is so often ${P.top_scores[0].h}–${P.top_scores[0].a}: a draw puts its chance on a handful of scores (0–0, 1–1, 2–2), while a win is spread across many (1–0, 2–0, 2–1, 3–1…). So even a strong favourite's best individual score can trail 1–1, though the favourite's win as a whole is far likelier.`));
+        })())),
     note("The model: club attack and defence ratings with home advantage, blended 70/30 with a player model that prices the expected XIs; fitted on every Premier League match since 2021 up to today."));
 }
 
@@ -659,16 +719,26 @@ function projectionSec(M) {
   const { d, m } = M;
   const P = d.projection;
   if (!P) return null;
-  const dist = (id, arr, c) => {
+  const tbl = state.IDX.tables[state.IDX.current] || [];
+  const ladder = (id, arr, c) => {
     if (!arr) return null;
-    const top = Math.max(...arr);
-    return h("div.card.proj",
-      h("h3.card-title", chip(id, c), `${team(id).short} by round ${P.round}`),
-      h("div.proj-bars", arr.map((p, i) => h("span.proj-bar", { title: `${i + 1}${["st", "nd", "rd"][i] || "th"}: ${pct(p)}` }, h("i", { style: { height: `${(p / top) * 100}%` }, vars: { "--c": c } }), h("small", i + 1)))));
+    const top = Math.max(...arr), best = arr.indexOf(top), now = tbl.findIndex((r) => r.team_id === id);
+    let acc = 0, lo = 0, hi = arr.length - 1;
+    for (let i = 0; i < arr.length; i++) { acc += arr[i]; if (acc >= 0.1) { lo = i; break; } }
+    acc = 0; for (let i = arr.length - 1; i >= 0; i--) { acc += arr[i]; if (acc >= 0.1) { hi = i; break; } }
+    return h("div.pj-row", { vars: { "--c": c } },
+      h("div.pj-head", chip(id, c), h("b", team(id).short),
+        h("span", `most likely ${nth(best + 1)} (${pct(top)}) · 8 in 10 between ${nth(lo + 1)} and ${nth(hi + 1)}${now >= 0 ? ` · ${nth(now + 1)} now` : ""}`)),
+      h("ol.pj-track", { vars: { "--n": arr.length } }, arr.map((p, i) => h(`li${i === best ? ".best" : ""}${i === now ? ".now" : ""}${i >= lo && i <= hi ? ".in" : ""}${i < 4 ? ".ucl" : i >= arr.length - 3 ? ".rel" : ""}`,
+        { vars: { "--a": (p / top).toFixed(3) }, title: `${nth(i + 1)}: ${pct(p)}` }, h("small", i + 1)))));
   };
+  const settled = Math.max(...(P.home_pos_dist || [0])) > 0.999 && Math.max(...(P.away_pos_dist || [0])) > 0.999;
+  if (settled) return sec("projection", "06", "Where they'll stand",
+    h("p.lede", `No games are left before this one, so they meet as they stand: ${team(m.home).short} ${nth(P.home_pos_dist.indexOf(Math.max(...P.home_pos_dist)) + 1)}, ${team(m.away).short} ${nth(P.away_pos_dist.indexOf(Math.max(...P.away_pos_dist)) + 1)}. Fixtures further ahead show the range of places each side could arrive in.`));
   return sec("projection", "06", "Where they'll stand",
-    h("div.two", dist(m.home, P.home_pos_dist, M.hc), dist(m.away, P.away_pos_dist, M.ac)),
-    note(`Each bar is the chance of being in that league position when round ${P.round} starts.`));
+    h("div.card.pj", h("p.pj-lede", `Where each side is likely to be in the table when they meet (the start of round ${P.round}), after the games still to come before it. Brighter is likelier; the underline holds 8 outcomes in 10; the ring is where they are now.`),
+      ladder(m.home, P.home_pos_dist, M.hc), ladder(m.away, P.away_pos_dist, M.ac),
+      h("div.pj-zones", h("span.ucl", "Champions League"), h("span.rel", "Relegation"))));
 }
 
 function upcomingManagers(M) {
@@ -684,7 +754,7 @@ function upcomingManagers(M) {
       s.coach_record ? h("p", `The manager's record with it: ${s.coach_record.w}W ${s.coach_record.d}D ${s.coach_record.l}L, ${s.coach_record.ppg.toFixed(2)} points a game.`) : null);
   };
   return sec("shape", "07", "Expected shapes", h("div.two", col(m.home), col(m.away)),
-    h("a.btn", { href: "#managers" }, "Open the manager's desk", icon("arrow")));
+    h("div.controls", [m.home, m.away].map((id) => h("a.btn", { href: `#club/${id}/manager` }, `${team(id).short}'s manager`, icon("arrow")))));
 }
 
 // ---------------------------------------------------------------- the autopsy (full-screen deep dive)

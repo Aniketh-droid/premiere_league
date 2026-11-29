@@ -31,6 +31,7 @@ from models.poisson_baseline import DixonColes, load_finished, outcome_probs, de
 MATCH_LEN = 95            # 90 + typical added time; remaining-time fraction is taken against this
 RED_OWN, RED_OPP = 0.65, 1.25   # scoring-rate multipliers after a sending-off (approximate literature values)
 LEAGUE_AVG = (1.55, 1.25)       # fallback home/away rates when no training data exists (2025/26 round 1)
+PRIOR_MIN = 95                  # minutes of evidence the pre-match rate is worth against in-game xG (see validate_win_prob)
 POS = {"Goalkeeper": "G", "Keeper": "G", "Defender": "D", "Midfielder": "M",
        "Attacker": "F", "Forward": "F"}
 POS_RANK = {"G": 0, "D": 1, "M": 2, "F": 3}
@@ -103,15 +104,30 @@ def _result_probs(h, a, lam_r, mu_r, n=11):
     return float(joint[diff > 0].sum()), float(joint[diff == 0].sum()), float(joint[diff < 0].sum())
 
 
-def win_prob_curve(lam, mu, goals, reds, home_id):
-    """Minute-by-minute [pH, pD, pA] plus stakes = xPts swing of the next goal (home view).
-    The axis runs to 95, or further when stoppage-time events go past it."""
+def win_prob_curve(lam, mu, goals, reds, home_id, shots=None, prior=PRIOR_MIN):
+    """Minute-by-minute [pH, pD, pA] plus stakes = xPts swing of the next goal (home view), from the
+    pre-match rates, the score, the clock and red cards. The axis runs to 95, or further when
+    stoppage-time events go past it.
+
+    `shots` re-estimates each side's rate from the xG it has made so far (the pre-match rate worth
+    `prior` minutes of evidence). It is kept only for validate_win_prob: on 2025/26-2026/27 it
+    forecast the result worse than score-only at every minute and every prior tried, because the
+    side that is behind makes the chances while the side ahead keeps the points. The site calls
+    this without shots."""
     end = max([MATCH_LEN] + [e["t"] + 2 for e in goals + reds])
+    xg_by = np.zeros((2, end + 2))                # xG made in each minute, home row 0, away row 1
+    for s in shots or []:
+        xg_by[0 if s["team_id"] == home_id else 1, min(s["t"], end)] += s["xg"] or 0
+    xg_before = np.concatenate([np.zeros((2, 1)), np.cumsum(xg_by, axis=1)], axis=1)   # [:, t] = xG before minute t
     curve, stakes = [], []
     for t in range(end + 1):
         h = sum(1 for g in goals if g["t"] < t and g["team_id"] == home_id)
         a = sum(1 for g in goals if g["t"] < t and g["team_id"] != home_id)
-        lh, la = lam, mu
+        if shots is None:
+            lh, la = lam, mu
+        else:                                     # per-match rates, re-estimated from the chances so far
+            lh = (lam * prior / end + xg_before[0, t]) / (prior + t) * end
+            la = (mu * prior / end + xg_before[1, t]) / (prior + t) * end
         for r in reds:
             if r["t"] < t:
                 if r["team_id"] == home_id:
@@ -167,6 +183,8 @@ def deep_data(match_id):
 # ---------------------------------------------------------------- league context
 
 STAT_DEFS = [
+    # The FotMob numbers worth a reader's time; the rest of the feed (fouls, tackles, corners, offsides,
+    # aerials, raw pass counts) is left to FotMob itself.
     # key, label, higher_is_better, meaning template: {t}=team, {v}=value,
     # {rel}="higher than 81% of league performances" / "lower than 77% of ..."
     ("possession_pct", "Possession", None,
@@ -179,24 +197,10 @@ STAT_DEFS = [
      "{t} forced {v} saves or goals, {rel}. Only on-target shots can go in without a deflection."),
     ("big_chances", "Big chances (FotMob)", True,
      "FotMob's big chances: its analysts' call on chances a player should reasonably score, not an xG cut-off. {t} made {v}, {rel}."),
-    ("big_chances_missed", "Big chances missed (FotMob)", False,
-     "{t} wasted {v}, {rel}. Misses here are the clearest sign a scoreline undersold a side."),
     ("pass_accuracy_pct", "Pass accuracy", True,
      "{v}% of {t}'s passes found a teammate, {rel}. High accuracy usually means short, safe passing; low accuracy often means a direct plan."),
-    ("passes", "Passes", True,
-     "{t} played {v} passes, {rel}: a measure of who dictated the tempo."),
-    ("corners", "Corners", True,
-     "{t} won {v} corners, {rel}. Sustained pressure in the final third tends to end in corners."),
-    ("tackles", "Tackles", None,
-     "{t} made {v} tackles, {rel}. Sides without the ball tackle more, so this measures defensive workload, not quality."),
-    ("fouls", "Fouls", False,
-     "{t} gave away {v} fouls, {rel}. Fouling rises when a side is stretched or protecting a lead."),
-    ("offsides", "Offsides", None,
-     "{t} were caught offside {v} times, {rel}: runs in behind, or a well-drilled high line opposite."),
     ("saves", "Saves", None,
      "{t}'s keeper made {v} saves, {rel}. Many saves means the keeper kept the score down."),
-    ("aerial_won_pct", "Aerial duels won", True,
-     "{t} won {v}% of aerial contests, {rel}."),
 ]
 
 
@@ -340,12 +344,40 @@ def _fmt(v):
     return v
 
 
-def xg_verdict(hxg, axg):
-    if hxg is None or axg is None:
+def match_shots(conn, match_id):
+    """Every shot in the match on the 0..95 clock: [{t, team_id, xg}]."""
+    return [{"t": tmin(r["minute"], r["added_time"]), "team_id": r["team_id"], "xg": r["xg"] or 0}
+            for r in conn.execute("SELECT team_id, minute, added_time, xg FROM shots WHERE match_id = ?", (match_id,))]
+
+
+def _goal_dist(xgs, n=11):
+    """Exact distribution of goals from independent shots (each scores with its xG): P(0..n-1 goals)."""
+    d = np.zeros(n)
+    d[0] = 1.0
+    for x in xgs:
+        x = min(max(x, 0.0), 1.0)
+        d[1:] = d[1:] * (1 - x) + d[:-1] * x
+        d[0] *= 1 - x
+    return d
+
+
+def xg_verdict(shots, home_id, hg=None, ag=None, own=(0, 0)):
+    """The deserved result: replay every shot in the match with its xG as the chance of scoring.
+    Own goals aren't shots, so they are added to the side they were credited to as they happened.
+    Ceiling: shots are taken as independent, so a rebound after a save counts as a fresh chance."""
+    if not shots:
         return None
-    m = _matrix(max(hxg, 0.01), max(axg, 0.01))
+    dh = _goal_dist([s["xg"] for s in shots if s["team_id"] == home_id])
+    da = _goal_dist([s["xg"] for s in shots if s["team_id"] != home_id])
+    dh, da = np.roll(dh, own[0]), np.roll(da, own[1])    # n=11 leaves room; nothing wraps in practice
+    m = np.outer(dh, da)
     ph, pd, pa = outcome_probs(m)
-    return {"home": round(ph, 3), "draw": round(pd, 3), "away": round(pa, 3)}
+    out = {"home": round(ph, 3), "draw": round(pd, 3), "away": round(pa, 3),
+           "xpts": [round(3 * ph + pd, 2), round(3 * pa + pd, 2)]}
+    if hg is not None and hg < m.shape[0] and ag < m.shape[1]:
+        out["p_score"] = round(float(m[hg, ag]), 3)
+        out["top"] = [x for x in _top_scores(m, 3) if x["p"] > 0]
+    return out
 
 
 def goal_label(g, before_h, before_a, home_id):
@@ -526,7 +558,8 @@ def played_report(conn, league, pre, match, names):
                       "trained_on": pm["trained_on"], "p_actual": round(p_actual, 3),
                       "likeliest": _top_scores(pm["matrix"], 1)[0],
                       "score": insights.score_facts(pm["matrix"], hg, ag)},
-        "xg_verdict": xg_verdict(match["home_xg"], match["away_xg"]),
+        "xg_verdict": xg_verdict(match_shots(conn, mid), home, hg, ag,
+                                 own=tuple(sum(1 for g in goals if g["is_own_goal"] and (g["team_id"] == home) == side) for side in (True, False))),
         "stats": stats_block(conn, league, match, names),
         "insights": insights.stat_insights(league.norms, match, stat_rows, names, names),
         "timeline": {
@@ -843,3 +876,44 @@ def season_snapshots(model, conn, season, n_sims=5000, seed=7):
         k += 1
     final = snapshot()
     return snaps, final
+
+
+# ---------------------------------------------------------------- check: does the shot-aware curve forecast better?
+
+def validate_win_prob(conn, seasons=SEASONS, minutes=(15, 30, 45, 60, 75, 85), priors=(None, 47, 95, 190)):
+    """Log loss of the in-game chances against the final result at fixed minutes, for the score-only
+    curve (None) and the shot-aware curve at several prior weights. Pre-match rates come from one
+    Dixon-Coles fit on everything before each season, so the comparison is fair and cheap."""
+    from collections import defaultdict
+    loss = defaultdict(list)
+    for season in seasons:
+        ms = [dict(r) for r in conn.execute("SELECT * FROM matches WHERE season = ? AND status = 'finished'", (season,))]
+        start = min(m["date_utc"] for m in ms)
+        dc = DixonColes.fit(load_finished(conn, before=start), as_of=start[:10])
+        for m in ms:
+            if m["home_team_id"] not in dc.teams or m["away_team_id"] not in dc.teams:
+                continue                       # promoted sides with no history: skip rather than guess
+            lam, mu = dc.rates(m["home_team_id"], m["away_team_id"])
+            goals = [{"t": tmin(r["minute"], r["added_time"]), "team_id": r["team_id"]}
+                     for r in conn.execute("SELECT minute, added_time, team_id FROM goals WHERE match_id = ?", (m["match_id"],))]
+            reds = [{"t": tmin(r["minute"]), "team_id": r["team_id"]} for r in conn.execute(
+                "SELECT minute, team_id FROM cards WHERE match_id = ? AND card_type IN ('red', 'yellow_red')", (m["match_id"],))]
+            shots = match_shots(conn, m["match_id"])
+            res = 0 if m["home_goals_ft"] > m["away_goals_ft"] else 1 if m["home_goals_ft"] == m["away_goals_ft"] else 2
+            for pr in priors:
+                curve, _ = win_prob_curve(lam, mu, goals, reds, m["home_team_id"], None if pr is None else shots, pr or PRIOR_MIN)
+                for t in minutes:
+                    loss[(pr, t)].append(-np.log(max(curve[t][res], 1e-9)))
+    return {(pr, t): float(np.mean(v)) for (pr, t), v in loss.items()}, len(loss[(None, minutes[0])])
+
+
+if __name__ == "__main__":
+    from ingest import db
+    res, n = validate_win_prob(db.connect())
+    mins = sorted({t for _, t in res})
+    print(f"log loss of in-game chances against the result, {n} matches (lower is better)")
+    print("prior    " + "".join(f"{t:>8}'" for t in mins))
+    for pr in sorted({p for p, _ in res}, key=lambda p: -1 if p is None else p):
+        print(f"{'score' if pr is None else pr:<9}" + "".join(f"{res[(pr, t)]:9.4f}" for t in mins))
+    # the finding the site relies on: score-only is the better forecaster. If in-game xG ever wins, use it.
+    assert all(res[(None, t)] <= res[(PRIOR_MIN, t)] + 1e-4 for t in mins), "shot-aware curve now beats score-only: switch the site to it"

@@ -1,4 +1,4 @@
-// Shared plumbing: DOM builder, data loading, club colours, number formats and the icon set.
+// Shared plumbing: DOM builder, data loading, club colours and crests, number formats, the ball and the icon set.
 
 export const state = { IDX: null, cache: new Map() };
 
@@ -53,28 +53,28 @@ function lum(hex) {
   const c = rgb(hex).map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
   return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
 }
-const GROUND_LUM = lum("#050608");
+const GROUND_LUM = lum("#08090a");
 const contrast = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
 const dist = (a, b) => { const [p, q] = [rgb(a), rgb(b)]; return Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]); };
 
 /** A club's colour that reads on the navy ground: its primary, else its secondary, else white. */
 export function clubColour(id) {
   const t = team(id);
-  for (const c of [t.hex, t.hex2, "#ffffff"]) if (c && (lum(c) + 0.05) / (GROUND_LUM + 0.05) >= 2.4) return c;
-  return "#ffffff";
+  for (const c of [t.hex, t.hex2, "#f4f1e6"]) if (c && (lum(c) + 0.05) / (GROUND_LUM + 0.05) >= 2.4) return c;
+  return "#f4f1e6";
 }
 
 /** Two sides' colours for one match: never alike, both readable on the ground. */
 export function pairColours(home, away) {
   const hc = clubColour(home);
   const t = team(away);
-  const options = [t.hex, t.hex2, "#ffffff", "#ffd21f"].filter((c) => c && (lum(c) + 0.05) / (GROUND_LUM + 0.05) >= 2.4);
-  const ac = options.find((c) => dist(c, hc) > 150) || (hc === "#ffffff" ? "#ffd21f" : "#ffffff");
+  const options = [t.hex, t.hex2, "#f4f1e6", "#e3b341"].filter((c) => c && (lum(c) + 0.05) / (GROUND_LUM + 0.05) >= 2.4);
+  const ac = options.find((c) => dist(c, hc) > 150) || (hc === "#f4f1e6" ? "#e3b341" : "#f4f1e6");
   return [hc, ac];
 }
 
 /** Colours for several clubs on one chart: each its own club colour unless it would be mistaken for one already used. */
-const SPARE = ["#ffd21f", "#2fd27a", "#ff8c42", "#c79bff", "#5ad1e6", "#ffffff", "#ff6fae"];
+const SPARE = ["#e3b341", "#46c37b", "#ff8c42", "#c79bff", "#5ad1e6", "#f4f1e6", "#ff6fae"];
 export function distinctColours(ids) {
   const used = [], out = new Map();
   for (const id of ids) {
@@ -87,13 +87,30 @@ export function distinctColours(ids) {
 }
 
 /** Black or white, whichever reads on a fill. */
-export const inkOn = (hex) => (contrast(hex, "#000000") >= contrast(hex, "#ffffff") ? "#07101f" : "#ffffff");
+export const inkOn = (hex) => (contrast(hex, "#000000") >= contrast(hex, "#ffffff") ? "#0a0b0b" : "#ffffff");
 
-/** The team mark: code on its club colour. */
-export function chip(id, colour) {
-  const c = colour || clubColour(id);
-  return h("span.chip", { vars: { "--c": c, "--ink": inkOn(c) }, title: team(id).name }, team(id).code);
+/** Clubs whose real crest ships in img/crests/<id>.png. Anyone else gets a drawn roundel in club colours. */
+const CRESTS = new Set([8456, 9825, 10204, 9937, 8668, 8455, 8463, 8650, 10261, 9826, 10260, 10203, 10252, 8472, 8678, 8586, 9879, 8667, 9902, 8669]);
+const crestFallback = (id) => { const t = team(id); return h("span.crest-fb", { vars: { "--c": t.hex || "#333", "--ink": inkOn(t.hex || "#333"), "--c2": t.hex2 || "#fff" } }, t.code); };
+function crestImg(id) {
+  if (!CRESTS.has(+id)) return crestFallback(id);
+  return h("img", { src: `img/crests/${id}.png`, alt: "", decoding: "async", draggable: "false",
+    onerror: (e) => { const img = e.target;            // one retry for a dropped request, then the drawn roundel
+      if (!img.dataset.retry) { img.dataset.retry = "1"; setTimeout(() => { img.src = `img/crests/${id}.png?r=1`; }, 300); } else img.replaceWith(crestFallback(id)); } });
 }
+
+/** The club mark: its crest, small. The name is in the title and for screen readers. */
+export function chip(id) {
+  return h("span.chip", { title: team(id).name, role: "img", "aria-label": team(id).name }, crestImg(id));
+}
+
+/** A club's crest at any size (px). */
+export function crest(id, size = 48, cls = "") {
+  return h(`span.crest${cls ? "." + cls.trim().split(/\s+/).join(".") : ""}`, { vars: { "--s": `${size}px` }, role: "img", "aria-label": team(id).name, title: team(id).name }, crestImg(id));
+}
+
+/** W, D or L as a match card. */
+export const pip = (r) => h(`i.pip.f${r}`, { "aria-label": { W: "won", D: "drew", L: "lost" }[r] }, r);
 
 // ---------------------------------------------------------------- formats
 
@@ -155,22 +172,42 @@ export function icon(name, cls = "") {
 export function sign(num, title, { id, href, go = "Open", tone } = {}) {
   return h(`header.sign${tone ? "." + tone : ""}`,
     h("h2.sign-row", id ? { id } : {},
-      h(`span.sign-num${num ? "" : ".arrow"}`, num || icon("arrow")),
+      h("span.sign-num", ball()),
       h("span.sign-title", title)),
     href ? h("a.sign-go", { href }, h("span", go), icon("arrow")) : null);
 }
 
 // ---------------------------------------------------------------- football pieces
 
-/** A football, drawn once: a white ball with the classic dark panels. */
+/** The football: a central pentagon, its seams, and five pentagons breaking over the edge. */
+let ballSeq = 0;
+const BALL_PATHS = (() => {
+  const P = (cx, cy, r, rot) => Array.from({ length: 5 }, (_, k) => { const a = ((rot + 72 * k) * Math.PI) / 180; return [cx + r * Math.cos(a), cy + r * Math.sin(a)]; });
+  const d = (pts) => "M" + pts.map((p) => p[0].toFixed(1) + " " + p[1].toFixed(1)).join("L") + "Z";
+  const central = P(0, 0, 14, -90);
+  const outers = Array.from({ length: 5 }, (_, k) => { const a = -90 + 36 + 72 * k; return P(43 * Math.cos((a * Math.PI) / 180), 43 * Math.sin((a * Math.PI) / 180), 13, a + 180); });
+  let seams = "";
+  const all = outers.flat();
+  central.forEach((v, k) => {
+    const a = ((-90 + 72 * k) * Math.PI) / 180, e = [27 * Math.cos(a), 27 * Math.sin(a)];
+    seams += `M${v[0].toFixed(1)} ${v[1].toFixed(1)}L${e[0].toFixed(1)} ${e[1].toFixed(1)}`;
+    [...all].sort((p, q) => Math.hypot(p[0] - e[0], p[1] - e[1]) - Math.hypot(q[0] - e[0], q[1] - e[1])).slice(0, 2)
+      .forEach((p) => { seams += `M${e[0].toFixed(1)} ${e[1].toFixed(1)}L${p[0].toFixed(1)} ${p[1].toFixed(1)}`; });
+  });
+  return { seams, pents: d(central) + outers.map(d).join("") };
+})();
+export function ballSVG() {
+  const k = ++ballSeq;
+  return `<svg viewBox="-50 -50 100 100"><defs><clipPath id="bc${k}"><circle r="47"/></clipPath><radialGradient id="bg${k}" cx="38%" cy="32%" r="75%"><stop offset="0" stop-color="#fff"/><stop offset=".7" stop-color="#e7e3d4"/><stop offset="1" stop-color="#9c998c"/></radialGradient></defs>`
+    + `<circle r="47" fill="url(#bg${k})"/><g clip-path="url(#bc${k})"><path d="${BALL_PATHS.seams}" fill="none" stroke="#1a1b1c" stroke-width="1.3" stroke-linecap="round"/><path d="${BALL_PATHS.pents}" fill="#0a0b0c"/></g><circle r="47" fill="none" stroke="#0a0b0c" stroke-width="1.6"/></svg>`;
+}
 export function ball(cls = "") {
   const span = document.createElement("span");
   span.className = `fb ${cls}`.trim();
   span.setAttribute("aria-hidden", "true");
-  span.innerHTML = '<svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="18.5" fill="#f6f8fc" stroke="#0b1430" stroke-width="1.5"/><path d="M20 12.5l6.2 4.5-2.4 7.3h-7.6l-2.4-7.3z" fill="#0b1430"/><path d="M20 1.5v11M26.2 17l9-4M23.8 24.3l6 8.7M16.2 24.3l-6 8.7M13.8 17l-9-4" stroke="#0b1430" stroke-width="1.5" fill="none"/><path d="M14 36.5l2.2-4.2h7.6l2.2 4.2M3 22l4.7-2.3 2.8 3.8M37 22l-4.7-2.3-2.8 3.8M8 6l5.8 2.3M32 6l-5.8 2.3" stroke="#0b1430" stroke-width="1.5" fill="none"/></svg>';
+  span.innerHTML = ballSVG();
   return span;
 }
-
 
 /** The loading line under the header: a ball rolls along it while a view fetches. */
 let loader = null;
@@ -189,15 +226,14 @@ export function lowerThird(tab, main, sub, { colour, href } = {}) {
   return href ? h("a.lt", { href }, ...body, icon("arrow", "lt-go")) : h("div.lt", ...body);
 }
 
-/** Score bug for a match row. */
+/** Score bug for a match row: both crests and the score, or the kick-off time. */
 export function scoreBug(m, { big = false } = {}) {
-  const [hc, ac] = pairColours(m.home, m.away);
   const played = m.status === "finished";
-  const side = (id, c, g) => h("span.bug-side", h("span.bug-flag", { vars: { "--c": c } }), h("span.bug-code", team(id).code), played ? h("b.bug-score", g) : null);
+  const side = (id, g) => h("span.bug-side", chip(id), h("span.bug-code", team(id).code), played ? h("b.bug-score", g) : null);
   return h(`a.bug${big ? ".big" : ""}${m.upset ? ".upset" : ""}`, { href: `#m/${m.page}`, "aria-label": `${team(m.home).name} ${played ? `${m.hg}–${m.ag}` : "v"} ${team(m.away).name}` },
-    side(m.home, hc, m.hg),
+    side(m.home, m.hg),
     played ? null : h("span.bug-v", "v"),
-    side(m.away, ac, m.ag),
+    side(m.away, m.ag),
     h("span.bug-tab", played ? (m.upset ? "SHOCK" : "FT") : date(m.date, true).split(" · ")[1]));
 }
 

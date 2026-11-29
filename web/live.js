@@ -53,7 +53,7 @@ export function liveView(M, first) {
     const slab = (id, c, side) => h(`div.bug-slab.${side}`, { vars: { "--c": c, "--ink": inkOn(c) } }, h("span.slab-code", team(id).code));
     const phase = L.status.phase === "finished" ? "FULL TIME" : L.status.phase === "halftime" ? "HALF-TIME" : "LIVE";
     band.replaceChildren(h("div.hero-inner",
-      h("nav.crumbs", { "aria-label": "Breadcrumb" }, h("a", { href: "#/" }, "Matchday"), h("span", "›"), h("span", m.season), h("span", "›"), h("span", `Round ${m.round}`), h("span", "›"),
+      h("nav.crumbs", { "aria-label": "Breadcrumb" }, h("a", { href: "#/results" }, "Matches"), h("span", "›"), h("span", m.season), h("span", "›"), h("span", `Round ${m.round}`), h("span", "›"),
         h("span", { "aria-current": "page" }, `${team(m.home).short} ${L.score[0]}–${L.score[1]} ${team(m.away).short}`)),
       h("div.live-meta",
         h(`span.live-plate.${L.status.phase}`, L.status.phase === "live" ? h("i.live-dot") : null, phase),

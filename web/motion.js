@@ -2,6 +2,8 @@
 // sector stinger (GSAP), counters, and the pointer effects. Everything is optional: without the
 // vendor scripts, or with reduced motion on, the site renders its final state and scrolls natively.
 
+import { ball } from "./core.js";
+
 const G = window.gsap;
 const RM = matchMedia("(prefers-reduced-motion: reduce)");
 const FINE = matchMedia("(hover: hover) and (pointer: fine)");
@@ -151,7 +153,7 @@ export function flip(container, mutate, { selector = "[data-flip-id]", duration 
 // ---------------------------------------------------------------- the stinger between sectors
 
 let stingerEl = null;
-/** A navy panel with a yellow leading edge sweeps across, carrying the sector plate. Resolves when covered. */
+/** The stand sweeps across carrying the section name, its edge in the section colour. Resolves when covered. */
 export function stingerIn(num, label) {
   if (!moving()) return Promise.resolve(false);
   if (!stingerEl) {
@@ -159,17 +161,18 @@ export function stingerIn(num, label) {
     stingerEl.className = "stinger";
     stingerEl.setAttribute("aria-hidden", "true");
     stingerEl.innerHTML = '<div class="stinger-panel"><div class="stinger-sign"><span class="stinger-num"></span><span class="stinger-label"></span></div></div>';
+    stingerEl.querySelector(".stinger-num").append(ball());
     document.body.appendChild(stingerEl);
   }
-  stingerEl.querySelector(".stinger-num").textContent = num;
-  stingerEl.querySelector(".stinger-label").textContent = label;
+    stingerEl.querySelector(".stinger-label").textContent = label;
   const panel = stingerEl.querySelector(".stinger-panel"), sign = stingerEl.querySelector(".stinger-sign");
   G.killTweensOf([panel, sign]);
   stingerEl.style.visibility = "visible";
   return new Promise((res) => {
     G.timeline({ onComplete: () => res(true) })
       .fromTo(panel, { xPercent: -101 }, { xPercent: 0, duration: 0.3, ease: "expo.inOut" })
-      .fromTo(sign, { x: -40, opacity: 0 }, { x: 0, opacity: 1, duration: 0.22, ease: "expo.out" }, 0.12);
+      .fromTo(sign, { x: -40, opacity: 0 }, { x: 0, opacity: 1, duration: 0.22, ease: "expo.out" }, 0.12)
+      .fromTo(stingerEl.querySelector(".stinger-num .fb"), { rotate: -220 }, { rotate: 0, duration: 0.5, ease: "expo.out" }, 0.05);
   });
 }
 
@@ -183,11 +186,11 @@ export function stingerOut() {
 
 // ---------------------------------------------------------------- pointer
 
-const SPOT = ".card, .lt, .story, .rank-strip, .rp-chart, .dossier-card, .spec-row";
-const MAGNET = ".btn.primary, .find-open, .rp-play";
+const SPOT = ".card, .lt, .story, .rank-strip, .rp-chart, .dossier-card, .spec-row, .ticket, .derby-card, .cl-panel";
+const MAGNET = ".btn.primary, .btn.flare, .find-open, .rp-play, .snd";
 
 function pointerEffects() {
-  // a soft floodlight follows the pointer across panels (a lighter navy, never a shadow)
+  // a soft floodlight follows the pointer across panels (warm light, never a shadow)
   document.addEventListener("pointermove", (e) => {
     const el = e.target.closest?.(SPOT);
     if (!el) return;
@@ -222,7 +225,7 @@ function pointerEffects() {
 
 // ---------------------------------------------------------------- the floodlight haze
 
-/** A slow navy mesh behind the kick-off, lit by the title favourite's colour. WebGL, paused off-screen. */
+/** A slow floodlit haze behind the hero, lit by the leader's colour. WebGL, paused off-screen. */
 export function haze(host, hex) {
   const canvas = document.createElement("canvas");
   canvas.className = "kick-haze";
@@ -238,7 +241,7 @@ export function haze(host, hex) {
   void main(){vec2 uv=gl_FragCoord.xy/r;vec2 q=uv*vec2(r.x/r.y,1.)*1.6;
     float a=n(vec3(q*.9,t*.05))+.5*n(vec3(q*2.1+3.,t*.08));
     float b=n(vec3(q*1.3+7.,t*.04));
-    vec3 ground=vec3(.02,.024,.035),deep=vec3(.055,.1,.24);
+    vec3 ground=vec3(.03,.035,.035),deep=vec3(.07,.075,.07);
     vec3 col=mix(ground,deep,smoothstep(-.25,.55,a));
     float lamp=smoothstep(.15,.65,b)*smoothstep(1.3,.2,distance(uv,vec2(.82,.62)));
     col=mix(col,c*.55+deep*.45,lamp*.32);

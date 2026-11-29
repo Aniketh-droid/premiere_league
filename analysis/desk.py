@@ -11,6 +11,8 @@ current managers, so the page can say who changes things earliest or trusts his 
 import sqlite3
 from collections import Counter, defaultdict
 
+import numpy as np
+
 from ingest.constants import DB_PATH, SEASONS
 
 MIN_GAMES = 15           # fewer than this and a manager's patterns are noise
@@ -45,6 +47,42 @@ def manager_rows(conn):
     return by
 
 
+def change_swing(conn):
+    """{(match_id, team_id): residual}: the side's xG difference per 90 after its first change minus
+    before it, less the league's average for a first change made in the same game state at the same
+    stage. A side that is behind attacks more whoever comes on; this takes that out, so + means his
+    side did better after he changed things than sides normally do in that spot. Only first changes
+    between 30' and 80' count: a shorter window either side is too noisy to read.
+    It measures what happened after the change, not what the change caused."""
+    from analysis.match_report import tmin
+    from statistics import mean
+    shots, goals, first = defaultdict(list), defaultdict(list), {}
+    for mid, tid, mi, ad, xg in conn.execute("SELECT match_id, team_id, minute, added_time, xg FROM shots"):
+        shots[mid].append((tmin(mi, ad), tid, xg or 0))
+    for mid, tid, mi, ad in conn.execute("SELECT match_id, team_id, minute, added_time FROM goals"):
+        goals[mid].append((tmin(mi, ad), tid))
+    for mid, tid, mi in conn.execute("SELECT match_id, team_id, minute FROM substitutions"):
+        t = tmin(mi)
+        first[(mid, tid)] = min(first.get((mid, tid), 999), t)
+    raw = {}
+    for (mid, tid), t in first.items():
+        if not 30 <= t <= 80 or mid not in shots:
+            continue
+        S = shots[mid]
+        end = max([95] + [x[0] + 1 for x in S])
+        diff = lambda lo, hi: sum((x if team == tid else -x) for tt, team, x in S if lo <= tt < hi)
+        d = diff(t, end) / (end - t) * 90 - diff(0, t) / t * 90
+        us = sum(1 for tt, team in goals[mid] if tt < t and team == tid)
+        them = sum(1 for tt, team in goals[mid] if tt < t and team != tid)
+        key = ("leading" if us > them else "trailing" if us < them else "level", 0 if t <= 55 else 1 if t <= 70 else 2)
+        raw[(mid, tid)] = (d, key)
+    by_key = defaultdict(list)
+    for d, key in raw.values():
+        by_key[key].append(d)
+    base = {k: mean(v) for k, v in by_key.items()}
+    return {k: d - base[key] for k, (d, key) in raw.items()}
+
+
 def _tenure_start(conn, coach, team):
     """When his current spell at this club began, from the tenure table (may predate this data)."""
     r = conn.execute("SELECT MAX(start_date) FROM coach_tenures WHERE coach_id = ? AND team_id = ?", (coach, team)).fetchone()
@@ -75,6 +113,7 @@ def desk(conn):
     for mid, h, a in conn.execute("SELECT match_id, home_team_id, away_team_id FROM matches"):
         opp_of[(mid, h)] = a
         opp_of[(mid, a)] = h
+    swing = change_swing(conn)
     out = []
     for coach, games in by.items():
         now = [g for g in games if g["season"] == current]
@@ -104,6 +143,7 @@ def desk(conn):
         conceded_first = [(g, p) for g, p in zip(games, pts) if first_goal.get(g["match_id"]) not in (None, g["team_id"])]
         sg = sum(sub_goals[(g["match_id"], g["team_id"])] for g in games)
         teams_managed = list(dict.fromkeys(g["team_id"] for g in games))
+        sw = [swing[(g["match_id"], g["team_id"])] for g in games if (g["match_id"], g["team_id"]) in swing]
         out.append({
             "coach_id": coach, "name": names.get(coach, "?"), "team_id": team_now, "teams": teams_managed,
             "games": n, "since": _tenure_start(conn, coach, team_now) or next(g["date_utc"][:10] for g in games if g["team_id"] == team_now),
@@ -120,6 +160,9 @@ def desk(conn):
             "sub_state_n": {k: state[k] for k in ("leading", "level", "trailing")}, "subs_total": len(my_subs),
             "sub_timing": [{"label": lab, "share": round(timing[lab] / len(my_subs), 3)} for _, _, lab in BUCKETS] if my_subs else [],
             "sub_goals": sg, "sub_goals_per_10": round(10 * sg / n, 2),
+            "change_swing": round(sum(sw) / len(sw), 2) if len(sw) >= 10 else None, "change_swing_n": len(sw),
+            # 95% interval: one game's swing has a spread of about 2 xG, so most managers sit inside the noise
+            "change_swing_ci": round(1.96 * float(np.std(sw, ddof=1)) / len(sw) ** 0.5, 2) if len(sw) >= 10 else None,
             "behind_ht": len(behind_ht), "behind_ht_ppg": round(sum(p for _, p in behind_ht) / len(behind_ht), 2) if behind_ht else None,
             "conceded_first": len(conceded_first),
             "conceded_first_ppg": round(sum(p for _, p in conceded_first) / len(conceded_first), 2) if conceded_first else None,
@@ -127,7 +170,7 @@ def desk(conn):
                       "opp": opp_of.get((g["match_id"], g["team_id"]))} for g, p in list(zip(games, pts))[-10:]],
         })
     # rank each measure among current managers (1 = most)
-    keys = ["ppg", "xgd", "first_sub", "subs_per_game", "sub_goals_per_10", "behind_ht_ppg", "conceded_first_ppg"]
+    keys = ["ppg", "xgd", "first_sub", "subs_per_game", "sub_goals_per_10", "behind_ht_ppg", "conceded_first_ppg", "change_swing"]
     ranked = [m for m in out if m["games"] >= MIN_GAMES]     # only established managers are ranked
     for k in keys:
         vals = sorted((m[k] for m in ranked if m[k] is not None), reverse=True)
@@ -182,6 +225,14 @@ def _report(m, n, league, team_name):
         out.append(f"Most of his changes come when his side is {'behind' if lead == 'trailing' else lead} ({round(st[lead] * 100)}%)"
                    + (f"; {round(st['trailing'] * 100)}% come from behind." if lead != "trailing" else "."))
     out.append(f"His bench has scored {m['sub_goals']} {'goal' if m['sub_goals'] == 1 else 'goals'}, {m['sub_goals_per_10']:.1f} every ten games{rk('sub_goals_per_10')}.")
+    if m.get("change_swing") is not None:
+        v = m["change_swing"]
+        clear = abs(v) > m["change_swing_ci"]
+        out.append(f"After his first change his sides' xG difference moves {'+' if v >= 0 else '−'}{abs(v):.2f} a game "
+                   f"(±{m['change_swing_ci']:.2f}) against what sides normally do at that score and stage, over {m['change_swing_n']} games"
+                   + ((": the games turn his way once he acts, by more than chance would explain." if v > 0 else
+                       ": the games drift away from him after he acts, by more than chance would explain.") if clear else
+                      ": within what chance alone would produce, so no pattern to read yet."))
     if m["behind_ht_ppg"] is not None:
         g = lambda k: f"{k} {'game' if k == 1 else 'games'}"
         hr = f", {_nth(r['behind_ht_ppg'])} of {n}" if r.get("behind_ht_ppg") and n else ""
@@ -211,6 +262,9 @@ def _signature(m, n, league):
             out.append(f"Takes points from half-time deficits: {m['behind_ht_ppg']:.2f} points a game when behind at the break ({m['behind_ht']} games).")
         elif r["behind_ht_ppg"] >= n - 2:
             out.append(f"Rarely takes points from half-time deficits: {m['behind_ht_ppg']:.2f} points a game when behind at the break ({m['behind_ht']} games).")
+    if m.get("change_swing") is not None and abs(m["change_swing"]) > m["change_swing_ci"]:
+        out.append(f"His games {'turn his way' if m['change_swing'] > 0 else 'drift away from him'} after he makes changes: xG difference "
+                   f"{m['change_swing']:+.2f} a game against the norm for the score and stage, clear of chance.")
     if m["shapes"]:
         top = m["shapes"][0]
         share = top["games"] / m["games"]

@@ -33,6 +33,8 @@ What a live page gets, each refresh:
 import argparse
 import datetime as dt
 import json
+import subprocess
+import sys
 import time
 from pathlib import Path
 
@@ -108,7 +110,9 @@ def _minute(d, demo_t=None):
         return 95, "FT", "finished"
     if not st.get("started"):
         return 0, "Not started", "pre"
-    short = ((st.get("liveTime") or {}).get("short") or "").replace("’", "").replace("'", "").strip()
+    # FotMob wraps the minute in invisible direction marks ("23\u200e’\u200e"): keep only digits and "+"
+    raw = (st.get("liveTime") or {}).get("short") or ""
+    short = "".join(c for c in raw if c.isdigit() or c == "+") or raw.strip()
     if short.upper() in ("HT", "HALF-TIME", "PAUSE"):
         return 45, "HT", "halftime"
     try:
@@ -189,7 +193,7 @@ def build(d, page_meta, pre, demo_t=None):
     xg = [round(sum(s["xg"] for s in shots if s["team_id"] == tid), 2) for tid in (home, away)]
     xgot = [round(sum(s["xgot"] for s in shots if s["team_id"] == tid), 2) for tid in (home, away)]
     mo_raw = ((c.get("momentum") or {}).get("main") or {}).get("data") or []
-    momentum = [[x["minute"], x["value"]] for x in mo_raw if cut(x.get("minute"))]
+    momentum = [[x["minute"], x["value"]] for x in mo_raw if x.get("value") is not None and cut(x.get("minute"))]
 
     # team stats by period (a demo scales whole-match counts to the minute; possession is a share and stays)
     stats = {}
@@ -197,7 +201,7 @@ def build(d, page_meta, pre, demo_t=None):
         if demo_t is not None and period != "All":
             continue
         rows = []
-        flat = {s["title"]: s for grp in P.get("stats") or [] for s in grp.get("stats") or [] if s.get("stats")}
+        flat = {s["title"]: s for grp in (P or {}).get("stats") or [] for s in grp.get("stats") or [] if s.get("stats")}
         for title, key, lab in TEAM_STATS:
             s = flat.get(title)
             if not s:
@@ -291,7 +295,8 @@ def story(L):
     if pre and L["status"]["minute"] > 0:
         k = max(range(3), key=lambda i: abs(now[i] - pre[i]))
         word = [f"{_name(h)} winning", "a draw", f"{_name(a)} winning"][k]
-        out.append(f"The chance of {word} has moved from {round(pre[k] * 100)}% before kick-off to {round(now[k] * 100)}% now.")
+        if round(pre[k] * 100) != round(now[k] * 100):     # say nothing until something has actually moved
+            out.append(f"The chance of {word} has moved from {round(pre[k] * 100)}% before kick-off to {round(now[k] * 100)}% now.")
     xs = L["xg"]
     if sum(xs) > 0.2:
         share = xs[0] / sum(xs)
@@ -363,6 +368,9 @@ def refresh(index):
             d = fetch(m["id"])
         except (requests.RequestException, sources.SourceUnavailable) as e:
             print(f"  {m['page']}: {e}")
+            last = LIVE_DIR / f"{m['page']}.json"      # a dropped connection keeps the last picture up
+            if last.exists():
+                payloads.append(json.loads(last.read_text()))
             continue
         if not d["header"]["status"].get("started"):
             continue
@@ -374,9 +382,17 @@ def refresh(index):
 
 def watch():
     index = _index()
+    done = set()
     while True:
         payloads = refresh(index)
         live = [L for L in payloads if L["status"]["phase"] != "finished"]
+        ended = {L["page"] for L in payloads if L["status"]["phase"] == "finished"} - done
+        if ended:                                    # full time: pull the result into the site's data
+            done |= ended
+            print(f"full time in {sorted(ended)}: running the feed and export")
+            # ponytail: blocking, so polling pauses ~8 min; run the export in its own process if that ever matters
+            ok = all(subprocess.run([sys.executable, "-m", mod]).returncode == 0 for mod in ("ingest.fotmob", "web.export"))
+            index = _index() if ok else index
         print(f"{dt.datetime.now():%H:%M:%S} {len(live)} live: " + ", ".join(f"{L['page']} {L['score'][0]}-{L['score'][1]} {L['status']['label']}" for L in payloads))
         if not due(index):
             soon = [m for m in index["matches"] if m["status"] != "finished"

@@ -82,6 +82,13 @@ def season_analysis(conn, dc, ens, final, team_names):
     }
 
 
+def _with_deserved(conn, season):
+    """The league table with each club's deserved points beside its real ones (analysis/season.py)."""
+    from analysis.season import deserved_table
+    dz = {r["team_id"]: r for r in deserved_table(conn, season)}
+    return [dict(r) | {k: dz.get(r["team_id"], {}).get(k) for k in ("xpts", "gap", "deserved_pos")} for r in db.standings(conn, season)]
+
+
 def explain_report(conn):
     """How much of a result the match statistics account for, tested season by season."""
     from analysis import explain
@@ -128,6 +135,7 @@ def golden_boot(conn, season, n=10):
 
 
 def main():
+    from analysis import margins
     t0 = time.time()
     conn = db.connect()
     league = League(conn)
@@ -149,6 +157,8 @@ def main():
 
     index, upcoming = [], []
     checks, coverage = {}, {}
+    goal_vals = defaultdict(list)       # expected points each goal added, for the match-winners board
+    swings = defaultdict(list)          # escapes and collapses from every match's win-probability curve
     for season in SEASONS:
         rows = [dict(r) for r in conn.execute(
             "SELECT * FROM matches WHERE season = ? ORDER BY date_utc, match_id", (season,))]
@@ -167,6 +177,8 @@ def main():
                 cov["touch_maps"] += bool((rep.get("why") or {}).get("touch"))
                 cov["learned"] += bool((rep.get("why") or {}).get("learned"))
                 base["upset"] = rep["pre_match"]["p_actual"] < 0.25
+                swings[season] += margins.match_swings(m, rep["win_prob"], page)
+                goal_vals[season] += margins.goal_values(conn, m, rep["win_prob"], page)
                 base["xg"] = [m["home_xg"], m["away_xg"]]
             else:
                 rep = upcoming_report(conn, league, model, snaps, m, names, None, ens)
@@ -227,6 +239,11 @@ def main():
             tac["seasons"][season]["heat"] = H
     write(OUT / "tactics.json", tac)
     write(OUT / "desk.json", desk.desk(conn))
+    write(OUT / "margins.json", {
+        "seasons": {s: {"game_state": margins.game_state(conn, s), "comebacks": margins.comebacks(swings[s]),
+                        "how": margins.how_they_score(conn, s),
+                        "winners": margins.match_winners(goal_vals[s], conn)} for s in SEASONS},
+        "finishing": margins.finishing(conn, SEASONS)})
     mk = upcoming_market(conn, CURRENT_SEASON)
     live = live_record() or {}
     for u in upcoming:
@@ -271,7 +288,7 @@ def main():
         "generated": time.strftime("%Y-%m-%dT%H:%M:%S"),
         "seasons": SEASONS, "current": CURRENT_SEASON,
         "teams": teams, "matches": index,
-        "tables": {s: [dict(r) for r in db.standings(conn, s)] for s in SEASONS},
+        "tables": {s: _with_deserved(conn, s) for s in SEASONS},
         "projection": {"table": final["table"],
                        "title": {t: d[0] for t, d in final["pos_dist"].items()},
                        "top4": {t: round(sum(d[:4]), 3) for t, d in final["pos_dist"].items()},

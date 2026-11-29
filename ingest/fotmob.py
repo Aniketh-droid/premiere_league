@@ -132,7 +132,7 @@ def store_fixtures(conn, season, fixtures):
         row = dict(existing) if existing else {}   # keep HT/xG/referee from the details pass
         row.update({
             "match_id": int(f["id"]), "season": season, "round": to_int(f.get("round")),
-            "date_utc": st["utcTime"],
+            "date_utc": st["utcTime"][:19] + "Z",   # one format only: FotMob sometimes sends ".000Z", which sorts differently and shifts page numbers
             "home_team_id": int(f["home"]["id"]), "away_team_id": int(f["away"]["id"]),
             "home_goals_ft": hg, "away_goals_ft": ag,
             "status": "finished" if finished else "started" if st.get("started") else "scheduled",

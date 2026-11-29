@@ -102,6 +102,35 @@ def _identity(axes):
     return s[0].upper() + s[1:] + "."
 
 
+def opponent_adjusted(games, dist):
+    """{team: {axis: season average}} with each game's number corrected for the opponent: what sides
+    usually do against that opponent, set against the league average, is taken off. 55% of the ball
+    against Manchester City counts for more than 55% against a side that sits deep. One pass, not
+    iterated, and the opponent's figure includes this game; both are small next to a season of games."""
+    league = {k: float(np.mean(v)) for k, v in dist.items() if v}
+    against = defaultdict(lambda: defaultdict(list))      # what each club's opponents did against it
+    for g in games.values():
+        if len(g) != 2:
+            continue
+        (t1, v1), (t2, v2) = g.items()
+        for k in league:
+            if v2.get(k) is not None:
+                against[t1][k].append(v2[k])
+            if v1.get(k) is not None:
+                against[t2][k].append(v1[k])
+    allow = {t: {k: float(np.mean(v)) for k, v in d.items()} for t, d in against.items()}
+    per = defaultdict(lambda: defaultdict(list))
+    for g in games.values():
+        if len(g) != 2:
+            continue
+        (t1, v1), (t2, v2) = g.items()
+        for t, v, o in ((t1, v1, t2), (t2, v2, t1)):
+            for k, x in v.items():
+                if x is not None and k in allow.get(o, {}):
+                    per[t][k].append(x - (allow[o][k] - league[k]))
+    return {t: {k: float(np.mean(v)) for k, v in d.items()} for t, d in per.items()}
+
+
 def season_profile(conn, season):
     ms = conn.execute("SELECT * FROM matches WHERE season = ? AND status = 'finished' ORDER BY date_utc", (season,)).fetchall()
     games, per_team = {}, defaultdict(lambda: defaultdict(list))
@@ -116,13 +145,15 @@ def season_profile(conn, season):
                     per_team[t][k].append(x)
     dist = {k: sorted(x for g in games.values() for tv in g.values() if (x := tv.get(k)) is not None) for k, _ in AXES}
     avgs = {t: {k: float(np.mean(v)) for k, v in d.items()} for t, d in per_team.items()}
+    adj = opponent_adjusted(games, dist)
     teams = {}
     for t, a in avgs.items():
+        A = adj.get(str(t), {})
         axes = {}
-        for k, _ in AXES:
-            col = [x[k] for x in avgs.values() if k in x]
-            axes[k] = _pct(a.get(k), col, k in INVERTED) if k in a else None
-        teams[str(t)] = {"axes": axes, "raw": {k: round(v, 3) for k, v in a.items()},
+        for k, _ in AXES:            # ranked after allowing for the opponents faced; raw stays as played
+            col = [x[k] for x in adj.values() if k in x]
+            axes[k] = _pct(A.get(k), col, k in INVERTED) if k in A else None
+        teams[str(t)] = {"axes": axes, "raw": {k: round(v, 3) for k, v in a.items()}, "adj": {k: round(v, 3) for k, v in A.items()},
                          "games": len(per_team[t]["creation"]), "identity": _identity(axes)}
     # baselines: the average club (every axis at the league's middle) and the average top-four side
     table = defaultdict(int)
@@ -134,7 +165,8 @@ def season_profile(conn, season):
     base = {}
     for name, group in (("league", list(avgs)), ("top4", top4)):
         raw = {k: float(np.mean([avgs[t][k] for t in group if k in avgs[t]])) for k, _ in AXES}
-        axes = {k: _pct(raw[k], [x[k] for x in avgs.values() if k in x], k in INVERTED) for k, _ in AXES}
+        A = {k: float(np.mean([adj[str(t)][k] for t in group if k in adj.get(str(t), {})])) for k, _ in AXES}
+        axes = {k: _pct(A[k], [x[k] for x in adj.values() if k in x], k in INVERTED) for k, _ in AXES}
         base[name] = {"raw": {k: round(v, 3) for k, v in raw.items()}, "axes": axes,
                       "teams": [int(t) for t in group] if name == "top4" else None}
     return {"teams": teams, "games": games, "dist": {k: [round(x, 3) for x in v] for k, v in dist.items()}, "baselines": base}

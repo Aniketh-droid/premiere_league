@@ -1,6 +1,8 @@
-// Charts for MATCHTEXT: plain SVG, sized by viewBox so they stay crisp at any width.
+// Charts for Full Time: plain SVG, sized by viewBox so they stay crisp at any width.
 // Every chart takes its colours from the caller (club colours resolved per match), draws
 // nothing decorative, and exposes a `cursor(t)` where the replay needs to move through time.
+
+import { h } from "./core.js";
 
 const NS = "http://www.w3.org/2000/svg";
 
@@ -234,6 +236,14 @@ export function shotMap(host, shots, { home, hc, ac, codeOf, onPick, cine = fals
 // ---------------------------------------------------------------- lineup on a pitch
 
 /** Both XIs laid out by formation lines. `sides` = [{formation, players:[{name, pos, sub}], colour}], home left. */
+/** A player on a pitch that answers to the pointer, the keyboard and a tap. */
+function pickable(g, p, onPick) {
+  if (!onPick) return;
+  g.setAttribute("tabindex", 0); g.setAttribute("role", "button"); g.setAttribute("aria-label", p.name);
+  g.classList.add("pick");
+  for (const ev of ["pointerenter", "focus", "click"]) g.addEventListener(ev, () => { g.ownerSVGElement.querySelectorAll(".pl.on").forEach((x) => x.classList.remove("on")); g.classList.add("on"); onPick(p); });
+}
+
 export function lineups(host, sides, label) {
   const svg = pitch(host, label, { stripes: true });
   const layer = s("g", { class: "xi" }, svg);
@@ -245,6 +255,7 @@ export function lineups(host, sides, label) {
         s("circle", { r: 2.6, fill: side.colour, class: "pl-dot" }, g);
         const tx = s("text", { y: 5.6, class: "pl-name" }, g);
         tx.textContent = shortName(p.name);
+        pickable(g, p, side.onPick);
       }
       return;
     }
@@ -264,6 +275,7 @@ export function lineups(host, sides, label) {
       s("circle", { r: 2.6, fill: side.colour, class: "pl-dot" }, g);
       const tx = s("text", { y: 5.6, class: "pl-name" }, g);
       tx.textContent = shortName(p.name);
+      pickable(g, p, side.onPick);
     }));
   });
   return svg;
@@ -461,4 +473,96 @@ export function heatSmooth(host, grid, { colour = "#ffd21f", avg = null, label =
   const G = window.gsap;
   if (G && !matchMedia("(prefers-reduced-motion: reduce)").matches) G.from(svg.querySelector(".heat-field"), { opacity: 0, duration: 0.9, ease: "power2.out" });
   return svg;
+}
+
+// ================================================================ the Bklit grammar
+// Gradient areas that fade to nothing, a faint dashed horizontal grid, monotone curves, a clip-reveal
+// on the chart's own easing, a crosshair with soft-faded ends, dots on every series and a pill under
+// the cursor, and a tooltip panel that follows with a little damping. Dashed tails mark projections.
+
+let gradSeq = 0;
+
+/** Fritsch–Carlson monotone cubic through points, as an SVG path (no overshoot between data points). */
+export function monotone(pts) {
+  const n = pts.length;
+  if (n < 2) return n ? `M${pts[0][0]} ${pts[0][1]}` : "";
+  const dx = [], dy = [], m = [];
+  for (let i = 0; i < n - 1; i++) { dx[i] = pts[i + 1][0] - pts[i][0]; dy[i] = pts[i + 1][1] - pts[i][1]; m[i] = dy[i] / (dx[i] || 1e-9); }
+  const t = [m[0]];
+  for (let i = 1; i < n - 1; i++) t[i] = m[i - 1] * m[i] <= 0 ? 0 : (3 * (dx[i - 1] + dx[i])) / ((2 * dx[i] + dx[i - 1]) / m[i - 1] + (dx[i] + 2 * dx[i - 1]) / m[i]);
+  t[n - 1] = m[n - 2];
+  let d = `M${pts[0][0].toFixed(1)} ${pts[0][1].toFixed(1)}`;
+  for (let i = 0; i < n - 1; i++) {
+    const h3 = dx[i] / 3;
+    d += `C${(pts[i][0] + h3).toFixed(1)} ${(pts[i][1] + t[i] * h3).toFixed(1)} ${(pts[i + 1][0] - h3).toFixed(1)} ${(pts[i + 1][1] - t[i + 1] * h3).toFixed(1)} ${pts[i + 1][0].toFixed(1)} ${pts[i + 1][1].toFixed(1)}`;
+  }
+  return d;
+}
+
+/** Two sides, one stat per row, bars growing out from the middle; the bigger side is lit. */
+export function butterfly(host, rows, { ca, cb, names = ["", ""] }) {
+  const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
+  const list = el("ol", "bf");
+  list.setAttribute("aria-label", `${names[0]} against ${names[1]}`);
+  for (const r of rows) {
+    const a = r.a ?? 0, b = r.b ?? 0, max = r.max ?? Math.max(Math.abs(a), Math.abs(b), 1e-9);
+    const better = r.neutral ? -1 : r.lower ? (a < b ? 0 : b < a ? 1 : -1) : (a > b ? 0 : b > a ? 1 : -1);
+    const li = el("li", "bf-row");
+    li.setAttribute("aria-label", `${r.label}: ${names[0]} ${r.fmt ? r.fmt(a) : a}, ${names[1]} ${r.fmt ? r.fmt(b) : b}${r.lower ? ", fewer is better" : ""}`);
+    const va = el("b", `bf-v a${better === 0 ? " win" : ""}`, r.fmt ? r.fmt(a) : a);
+    const ta = el("span", "bf-t a"), tb = el("span", "bf-t b");
+    const ia = el("i"), ib = el("i");
+    ia.style.width = `${(Math.abs(a) / max) * 100}%`; ib.style.width = `${(Math.abs(b) / max) * 100}%`;
+    ia.style.background = ca; ib.style.background = cb;
+    if (better === 1) ia.classList.add("lose"); if (better === 0) ib.classList.add("lose");
+    ta.appendChild(ia); tb.appendChild(ib);
+    const lab = el("span", "bf-l", r.label);
+    if (r.note) { const sm = el("small", null, r.note); lab.appendChild(sm); }
+    const vb = el("b", `bf-v b${better === 1 ? " win" : ""}`, r.fmt ? r.fmt(b) : b);
+    li.append(va, ta, lab, tb, vb);
+    list.appendChild(li);
+  }
+  host.replaceChildren(list);
+  if (window.gsap && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    const bars = list.querySelectorAll("i");
+    window.gsap.set(bars, { scaleX: 0 });
+    new IntersectionObserver((es, o) => { if (!es[0].isIntersecting) return; o.disconnect();
+      window.gsap.to(bars, { scaleX: 1, duration: 1.1, ease: "expo.out", stagger: 0.03 }); }, { threshold: 0.2 }).observe(list);
+  }
+  return list;
+}
+
+// ---------------------------------------------------------------- zone map: touches by zone, in words a fan can read
+
+const LANES = ["Left wing", "Centre", "Right wing"];
+const STRIPS = ["Own box", "Own third", "Middle, own half", "Middle, their half", "Final third", "Their box"];
+/** A 14 x 21 touch grid (attacking left to right) as shares of all touches in 3 lanes x 6 strips. */
+export function zones(grid) {
+  const R = grid.length, N = grid[0].length, z = [0, 1, 2].map(() => Array(6).fill(0));
+  let tot = 0;
+  grid.forEach((row, i) => row.forEach((v, j) => { z[Math.floor((i * 3) / R)][Math.floor((j * 6) / N)] += v; tot += v; }));
+  return z.map((r) => r.map((v) => (tot ? v / tot : 0)));
+}
+
+/** Eighteen zones on a pitch. One side against a reference (the league average) or two sides against
+ *  each other: each zone prints the side's share of its own touches, coloured by who has more there. */
+export function zoneMap(host, { a, b = null, ca, cb = "#9d998b", names = ["", "League average"], label = "Touches by zone", onZone }) {
+  const A = zones(a), B = b ? zones(b) : null;
+  const diff = B ? A.flatMap((r, i) => r.map((v, j) => Math.abs(v - B[i][j]))) : [];
+  const top = Math.max(...diff, 0.005);
+  const cells = [];
+  A.forEach((row, i) => row.forEach((v, j) => {
+    const w = B ? B[i][j] : null, d = B ? v - w : 0, k = Math.min(1, Math.abs(d) / top);
+    const say = () => onZone?.({ where: `${STRIPS[j]}, ${LANES[i].toLowerCase()}`, a: v, b: w });
+    cells.push(h("button.zm-cell", { type: "button", style: { gridRow: i + 1, gridColumn: j + 1 },
+      vars: { "--z": B ? (d >= 0 ? ca : cb) : ca, "--k": (B ? 0.12 + 0.7 * k : 0.12 + 0.75 * (v / Math.max(...A.flat()))).toFixed(3) },
+      "aria-label": `${STRIPS[j]}, ${LANES[i].toLowerCase()}: ${names[0]} ${(v * 100).toFixed(1)}% of touches${B ? `, ${names[1]} ${(w * 100).toFixed(1)}%` : ""}`,
+      onpointerenter: say, onfocus: say, onpointerleave: () => onZone?.(null), onblur: () => onZone?.(null) },
+      h("b", `${(v * 100).toFixed(0)}%`), B ? h("small", `${d >= 0 ? "+" : "−"}${Math.abs(d * 100).toFixed(1)}`) : null));
+  }));
+  const lines = s("svg", { viewBox: "0 0 105 68", class: "zm-lines", preserveAspectRatio: "none", "aria-hidden": "true" });
+  s("rect", { x: 0.3, y: 0.3, width: 104.4, height: 67.4 }, lines); s("line", { x1: 52.5, y1: 0, x2: 52.5, y2: 68 }, lines); s("circle", { cx: 52.5, cy: 34, r: 9.15 }, lines);
+  s("rect", { x: 0, y: 13.84, width: 16.5, height: 40.32 }, lines); s("rect", { x: 88.5, y: 13.84, width: 16.5, height: 40.32 }, lines);
+  host.replaceChildren(h("div.zm", { role: "group", "aria-label": label }, lines, ...cells,
+    h("span.zm-dir", "Attacking →")));
 }

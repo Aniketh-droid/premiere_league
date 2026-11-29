@@ -1,6 +1,6 @@
-# MATCHTEXT · a Premier League analysis and prediction desk
+# Full Time · Premier League analysis and prediction
 
-MATCHTEXT explains every Premier League match of 2025/26 and 2026/27 and forecasts the ones still to come.
+Full Time (formerly MATCHTEXT) explains every Premier League match of 2025/26 and 2026/27 and forecasts the ones still to come.
 It is built end to end in this repository: a data pipeline that ingests FotMob into SQLite, a forecasting
 model tested walk-forward against the betting market, a Monte Carlo season simulator, a player model,
 a set of analysis layers (what decided a match, tactics, player DNA, partnerships, the manager's desk),
@@ -38,12 +38,13 @@ and every forecast shown is made only from matches played before it.
 |---|---|---|
 | Who wins this match? | Match page, forecast terminal | Win / draw / loss chances, expected goals, every likely scoreline, fair odds |
 | Who wins the league, who goes down? | Home page, season race | 5,000 simulated seasons after every round, replayable round by round |
+| Who has been lucky? | Home page table, match page | Every shot replayed with its xG: the deserved result of each match and the deserved points of each club |
 | What decided a played match? | Match page | A model learned from 1,900 earlier matches turns each match's statistics into goals of margin, built up step by step |
 | How did the game unfold? | Match replay | Win chances, xG, pressure, shots and line-ups minute by minute, played back like a broadcast |
 | What if the manager had picked someone else? | Match autopsy | Every same-position swap of a starter for a substitute, re-priced by the forecast model |
 | How does each club play? | Tactics | Nine-axis style radar, a written read, where they have the ball, the league on any two axes, the latest round's rogue tactics |
 | How good is a player, and at what? | Players | FIFA-style card with a role-based rating, seven-strand DNA, best position by formation, partnerships, touch maps |
-| How does each manager run a game? | Managers | Substitution timing and game state, shapes and who plays where in each, bench impact, the desk in words |
+| How does each manager run a game? | Managers | Substitution timing and game state, shapes and who plays where in each, bench impact, how games move after his changes (with the noise shown), the desk in words |
 | Can I trust the numbers? | Data desk | Sources, coverage, event checks, calibration against the market, a glossary |
 
 ---
@@ -68,6 +69,17 @@ data alone, and is well calibrated (the data desk plots predicted against observ
 **Explaining matches**: a ridge regression from the gap in every match statistic to the final margin explains
 55.7% of the variance in goal difference, against 34.9% for xG alone (a gradient-boosted alternative did worse
 at 51.3%, so the simpler, exactly-explainable model was kept).
+
+**Deserved points**: replaying every shot with its xG gives each club the points its chances deserved. Halfway through
+a season, that table predicts second-half points a game better than the real one (mean absolute error 0.267 against
+0.313, 100 club-seasons; `python -m analysis.season`).
+
+**Two things that did not work, and stay off the site**: updating the in-game win probability with the xG made so far
+forecast the result *worse* than score and clock alone at every minute tested (the side behind makes the chances, the
+side ahead keeps the points; `python -m analysis.match_report`). And grading managers by how their games move after
+their first change, against the norm for that score and stage, barely repeats from one half of a manager's games to
+the other (split-half r = 0.11), so the desk shows each manager's 95% range and makes no claim where it crosses zero.
+No current manager's does.
 
 **Data integrity**: all 1,950 finished matches since 2021/22 reconcile (goals against the score, scorers on the
 pitch when they scored, substitutions that make sense); the 15 same-minute stoppage cases are flagged as ambiguous

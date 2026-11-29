@@ -67,12 +67,26 @@ class TeamNorms:
                    CASE WHEN s.team_id = m.home_team_id THEN m.away_xg ELSE m.home_xg END AS xga
               FROM match_team_stats s JOIN matches m USING (match_id) WHERE m.status = 'finished'""").fetchall()
         self.by = defaultdict(list)
+        self.match = defaultdict(dict)            # match_id -> {team_id: row}, to find what opponents did
         for r in rows:
             self.by[(r["team_id"], r["season"])].append(dict(r))
+            self.match[r["match_id"]][r["team_id"]] = dict(r)
+        self.season_rows = defaultdict(list)
+        for (t, s), v in self.by.items():
+            self.season_rows[s] += v
 
-    def extremes(self, team_id, season, match_id, kickoff):
-        """Stats where this match is a high/low for the team so far this season, or far from their norm.
-        Only matches before kick-off count, so a page never compares against the future."""
+    def opponent_shift(self, opp, season, key, kickoff):
+        """How much more (or less) of `key` sides usually get against this opponent than against the
+        league, from this season's games before kick-off. 0 until the opponent has five games."""
+        seen = [o[key] for r in self.by.get((opp, season), []) if r["date_utc"] < kickoff
+                for t, o in self.match[r["match_id"]].items() if t != opp and o[key] is not None]
+        league = [r[key] for r in self.season_rows[season] if r["date_utc"] < kickoff and r[key] is not None]
+        return mean(seen) - mean(league) if len(seen) >= 5 and league else 0.0
+
+    def extremes(self, team_id, season, match_id, kickoff, opp=None):
+        """Stats where this match is a high/low for the team so far this season, or far from what they
+        usually do against an opponent like this one (their average, moved by what sides usually get
+        against that opponent). Only matches before kick-off count, so a page never compares against the future."""
         rows = [r for r in self.by.get((team_id, season), []) if r["date_utc"] < kickoff or r["match_id"] == match_id]
         this = next((r for r in rows if r["match_id"] == match_id), None)
         if not this or len(rows) < 7:
@@ -85,11 +99,12 @@ class TeamNorms:
                 continue
             others = [r[key] for r in rows if r["match_id"] != match_id and r[key] is not None]
             avg, sd = mean(others), pstdev(others) or 1e-9
+            shift = self.opponent_shift(opp, season, key, kickoff) if opp else 0.0
             hi = v >= max(vals) and vals.count(v) == 1
             lo = v <= min(vals) and vals.count(v) == 1
-            z = (v - avg) / sd
-            out.append({"key": key, "label": label, "value": v, "avg": round(avg, 2), "n": len(vals),
-                        "extreme": "high" if hi else "low" if lo else None, "z": round(z, 2)})
+            z = (v - avg - shift) / sd
+            out.append({"key": key, "label": label, "value": v, "avg": round(avg, 2), "expected": round(avg + shift, 2),
+                        "n": len(vals), "extreme": "high" if hi else "low" if lo else None, "z": round(z, 2)})
         return out
 
 
@@ -171,7 +186,7 @@ def stat_insights(norms, match, stats, names, codes):
                 + ("fewer than the chances deserved, a keeper winning points." if heroic else
                    "more than the chances were worth." if leaky else "about what the chances were worth."), str(saves))
         # unusual for this team
-        for e in norms.extremes(t, match["season"], match["match_id"], match["date_utc"]):
+        for e in norms.extremes(t, match["season"], match["match_id"], match["date_utc"], o):
             direction = e["extreme"] or ("high" if e["z"] > 0 else "low")
             claim = CLAIMS[(e["key"], direction)].format(c=codes[t])
             if e["extreme"]:
@@ -179,8 +194,11 @@ def stat_insights(norms, match, stats, names, codes):
                     f"{_val(e)} {e['label']}: {codes[t]}'s {'highest' if e['extreme'] == 'high' else 'lowest'} "
                     f"in their {e['n']} {match['season']} games so far (average {_avg(e)}).", _val(e), e["key"], o, direction)
             elif abs(e["z"]) >= 1.8:
+                vs = abs(e["expected"] - e["avg"]) >= (0.15 if e["key"] in ("xg", "xga") else 2)
                 add(abs(e["z"]) / 2, t, claim,
-                    f"{_val(e)} {e['label']}, against an average of {_avg(e)} over their other {e['n'] - 1} {match['season']} games so far.", _val(e), e["key"], o, direction)
+                    f"{_val(e)} {e['label']}, against an average of {_avg(e)} over their other {e['n'] - 1} {match['season']} games so far"
+                    + (f", and about {_avg({**e, 'avg': e['expected']})} expected against {codes[o]}, given what sides usually get against them." if vs else "."),
+                    _val(e), e["key"], o, direction)
     # one team's "gave nothing away" is the other's "created nothing": keep only the stronger of a mirrored pair
     mirror = {"xg": "xga", "xga": "xg", "shots_on_target": None}
     found.sort(key=lambda f: -f["w"])

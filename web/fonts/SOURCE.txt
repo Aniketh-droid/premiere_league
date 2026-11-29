@@ -1,3 +1,6 @@
 Barlow and Barlow Condensed by Jeremy Tribby (SIL Open Font License 1.1).
 JetBrains Mono by JetBrains (SIL Open Font License 1.1).
 Downloaded 2026-09-27 from Google Fonts (fonts.googleapis.com css2 API), latin and latin-ext subsets, woff2. Declarations in fonts.css.
+Big Shoulders Display by Patric King / Tyler Finck (SIL Open Font License 1.1), variable 700-900.
+Instrument Serif by Rodrigo Fuenzalida / Jordan Egstad (SIL Open Font License 1.1).
+Downloaded 2026-10-17 from Google Fonts (css2 API), latin and latin-ext subsets, woff2.

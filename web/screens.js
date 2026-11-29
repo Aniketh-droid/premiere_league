@@ -1,7 +1,10 @@
 // The analysis screens: forecast terminal, season race, tactical radar, player DNA, manager's desk.
-import { state, h, json, team, chip, clubColour, distinctColours, inkOn, pct, num, signed, nb, date, fullDate, icon, sign, note, fairOdds, seasonShort, ball } from "./core.js";
+import { state, h, json, team, chip, crest, clubColour, distinctColours, inkOn, pct, num, signed, date, fullDate, icon, sign, note, fairOdds, seasonShort, ball } from "./core.js";
 import * as C from "./charts.js";
-import { scrollToEl, scrollTop, flip, moving, countUp } from "./motion.js";
+import { bumpSection } from "./home.js";
+import { openPop } from "./pop.js";
+import { scrollToEl, flip, moving } from "./motion.js";
+import { margins, routesCard, finishingSection, winnersSection } from "./margins.js";
 
 const page = (...kids) => h("div.page.screen", ...kids);
 const screenHead = (num, title, lede) => h("header.screen-head", sign(num, title), lede ? h("p.sec-lede", lede) : null);
@@ -47,7 +50,7 @@ export async function renderForecast(main) {
           f.logged ? h("div", h("span.t-dim", `Since first logged, ${date(f.logged.made_at, true)}`), h("b", f.pred.map((x, k) => `${["H", "D", "A"][k]} ${signed((x - f.logged.probs[k]) * 100, 1)}`).join(" · ")),
             h("span.t-dim", " points of probability; the model is refitted as new results arrive and when line-ups are confirmed")) : null,
           h("div", h("span.t-dim", "Market"), h("b", f.market ? f.market.probs.map((x) => pct(x)).join(" / ") : "not posted yet")),
-          h("a.t-link", { href: `#m/${f.page}` }, "Open the match preview: team news, scorers, cards →")))) : null,
+          h("div", h("button.t-btn", { type: "button", onclick: (e) => { e.stopPropagation(); openPop(f.page); } }, "Quick look"), " ", h("a.t-link", { href: `#m/${f.page}` }, "Open the match preview: team news, scorers, cards →"))))) : null,
       ];
     }).flat().filter(Boolean));
   }
@@ -61,7 +64,7 @@ export async function renderForecast(main) {
 
   main.replaceChildren(h("div.terminal",
     h("div.t-bar",
-      h("span.t-brand", "MTX"), h("span.t-title", "Forecast terminal"),
+      h("span.t-brand", "FT"), h("span.t-title", "Forecast terminal"),
       h("span.t-dim", `after round ${F.as_of_round} · ${F.fixtures.length} fixtures priced by the model · times UK`),
       h("span.t-clock", `built ${state.IDX.generated.replace("T", " ").slice(0, 16)}`)),
     h("div.t-ticker", { role: "region", "aria-label": "Biggest moves in season prices since the last round", tabindex: 0 },
@@ -70,6 +73,17 @@ export async function renderForecast(main) {
         const k = [["title", "title"], ["top4", "top 4"], ["releg", "drop"]].sort((x, y) => Math.abs(p[y[0]] - p.prev[y[0]]) - Math.abs(p[x[0]] - p.prev[x[0]]))[0];
         return h("span.t-tick", h("b", team(p.t).code), h("span", k[1]), h("span.t-hi", pct(p[k[0]])), arrow(p[k[0]] - p.prev[k[0]]));
       }))),
+    (() => {
+      const r0 = Math.min(...F.fixtures.map((f) => f.round)), cur = F.fixtures.filter((f) => f.round === r0);
+      const fav = [...cur].sort((x, y) => Math.max(y.pred[0], y.pred[2]) - Math.max(x.pred[0], x.pred[2]))[0];
+      const close = [...cur].sort((x, y) => Math.max(...x.pred) - Math.max(...y.pred))[0];
+      const goals = [...cur].sort((x, y) => (y.xg[0] + y.xg[1]) - (x.xg[0] + x.xg[1]))[0];
+      const call = (k, f, line) => h("button.t-call", { type: "button", onclick: () => openPop(f.page) }, h("span.t-code", k), h("b", `${team(f.home).code} v ${team(f.away).code}`), h("span", line), h("span.t-dim", "open ↗"));
+      return h("div.t-calls", h("span.t-calls-l", `Round ${r0}: the loudest calls`),
+        call("FAV", fav, `${team(fav.pred[0] >= fav.pred[2] ? fav.home : fav.away).short} ${pct(Math.max(fav.pred[0], fav.pred[2]))}`),
+        call("CLS", close, `${pct(close.pred[0])} · ${pct(close.pred[1])} · ${pct(close.pred[2])}`),
+        call("GLS", goals, `${num(goals.xg[0] + goals.xg[1], 2)} xG expected`));
+    })(),
     h("div.t-grid",
       h("section.t-panel.wide",
         h("div.t-filters",
@@ -187,7 +201,7 @@ export async function renderRace(main, rest) {
     legend.replaceChildren(...shown.map((t) => h("li", h("button", { type: "button", "data-t": t, onclick: () => {
       if (picks.includes(t)) picks = picks.filter((x) => x !== t); else picks = [...picks.slice(-2), t];
       focus = picks[picks.length - 1] || null; paintFocus(); } },
-      chip(+t, cols.get(t)), h("span", team(+t).short), h("b", pct(last.teams[t][metric]))))));
+      h("i.sw", { vars: { "--c": cols.get(t) } }), chip(+t), h("span", team(+t).short), h("b", pct(last.teams[t][metric]))))));
     const F = S.final;
     outcome.replaceChildren(...(F ? [
       h("div.oc", h("small", "Champions"), h("b", chip(F.champion), team(F.champion).short)),
@@ -244,6 +258,7 @@ export async function renderRace(main, rest) {
     h("div.race", h("div.race-main", h("div.race-top", chartTitle, bigRound), chartHost, h("div.split", h("span", "Round"), slider, roundLabel), readout, movers),
       h("div.race-side", h("p.side-label", "Tap up to three clubs to compare their lines"), legend, h("div.side-head", ptsSeg), table)),
     outcome,
+    season === IDX.current ? bumpSection(IDX, R) : null,
     cases ? h("section.block", sign(null, "Why this season's odds look like this"), h("div.two", caseCol(cases.title, "The title"), caseCol(cases.relegation, "The drop"))) : null,
     patternStrips(IDX)));
   draw();
@@ -290,7 +305,7 @@ function roundSection(T) {
   const top = R.common[0];
   const maxShare = Math.max(...R.common.map((c) => Math.max(c.share, c.season_share)));
   const item = (x) => h("a.rnd-item", { href: x.page ? `#m/${x.page}` : null, vars: { "--c": clubColour(x.team_id), "--ink": inkOn(clubColour(x.team_id)) } },
-    h("span.rnd-slab", team(x.team_id).code),
+    h("span.rnd-slab", crest(x.team_id, 34)),
     h("span.rnd-body", h("b", `${team(x.team_id).short} ${x.what}`), h("small", x.detail)),
     h(`span.rnd-res.${x.result === "won" ? "w" : x.result === "drew" ? "d" : "l"}`, h("b", x.result === "won" ? "W" : x.result === "drew" ? "D" : "L"), `${x.score} ${team(x.opp).code}`));
   return h("section.block", sign("04.1", `Round ${R.round} in tactics`),
@@ -304,26 +319,70 @@ function roundSection(T) {
     note("Rogue: a formation used in at most one game in eight before this round, or possession 15 points or more from the side's own recent norm. Out of the ordinary: a change before 35', two or more changes at half-time, or five or more changes to the starting XI. Only what happened is listed."));
 }
 
-export async function renderTactics(main, rest) {
-  const T = await json("data/tactics.json");
+/** The nine axes, explained for the whole league: what each measures, how much it separates the clubs,
+ *  how closely it goes with points (every club-season in the data), and which one each club leans on. */
+function axesExplained(T, IDX) {
+  const S = T.seasons[IDX.current], n = Object.keys(S.teams).length;
+  const rows = Object.keys(T.seasons).flatMap((sn) => Object.entries(T.seasons[sn].teams).map(([t, x]) => {
+    const r = IDX.tables[sn]?.find((q) => String(q.team_id) === t);
+    return r?.played ? { x, ppg: r.points / r.played } : null;
+  }).filter(Boolean));
+  const corr = (k, inv) => {
+    const v = rows.filter((r) => r.x.raw[k] != null), xs = v.map((r) => (inv ? -1 : 1) * r.x.raw[k]), ys = v.map((r) => r.ppg);
+    const m = (a) => a.reduce((p, q) => p + q, 0) / a.length, mx = m(xs), my = m(ys);
+    const c = xs.reduce((p, x, i) => p + (x - mx) * (ys[i] - my), 0), sx = Math.sqrt(xs.reduce((p, x) => p + (x - mx) ** 2, 0)), sy = Math.sqrt(ys.reduce((p, y) => p + (y - my) ** 2, 0));
+    return sx && sy ? c / (sx * sy) : 0;
+  };
+  const lean = {};
+  for (const x of Object.values(S.teams)) { const k = T.axes.map((a) => a.key).reduce((p, q) => ((x.axes[q] ?? 0) > (x.axes[p] ?? 0) ? q : p)); lean[k] = (lean[k] || 0) + 1; }
+  const A = T.axes.map((ax) => {
+    const vals = Object.entries(S.teams).map(([t, x]) => [+t, x.raw[ax.key]]).filter(([, v]) => v != null).sort((p, q) => p[1] - q[1]);
+    const avg = S.baselines.league.raw[ax.key], lo = vals[0], hi = vals[vals.length - 1];
+    const best = ax.inverted ? lo : hi, worst = ax.inverted ? hi : lo;
+    return { ...ax, r: corr(ax.key, ax.inverted), avg, best, worst, ratio: worst[1] ? best[1] / worst[1] : null, lean: lean[ax.key] || 0, style: STYLE_AXES.includes(ax.key) };
+  }).sort((p, q) => Math.abs(q.r) - Math.abs(p.r));
+  const word = (r) => (Math.abs(r) >= 0.6 ? "strongly" : Math.abs(r) >= 0.35 ? "clearly" : Math.abs(r) >= 0.15 ? "slightly" : "hardly");
+  const fmt = (k, v) => (v == null ? "–" : k === "possession" || k === "directness" ? `${v.toFixed(1)}%` : k === "shot_quality" ? v.toFixed(3) : k === "penetration" || k === "ball_winning" ? v.toFixed(1) : v.toFixed(2));
+  const top = A[0], spread = [...A].sort((p, q) => (q.ratio ?? 0) - (p.ratio ?? 0))[0], fav = [...A].sort((p, q) => q.lean - p.lean)[0];
+  return h("section.block#axes", sign(null, "The nine axes, explained"),
+    h("p.sec-lede", "Every club is read on the same nine axes. Three describe a style, where neither end is better (how much of the ball, how direct, how wide); six describe output, where more is better. Here is what each one measures, how far apart the league is on it, and how closely it has gone with points."),
+    h("div.ax-heads",
+      h("div.ax-head", h("small", "Goes with points most"), h("b", top.label), h("span", `r = ${top.r.toFixed(2)} across ${rows.length} club-seasons: the clubs that ${top.inverted ? "concede less" : "do more of it"} ${top.r > 0 ? "win" : "lose"} more`)),
+      h("div.ax-head", h("small", "Separates the league most"), h("b", spread.label), h("span", `${team(spread.best[0]).short} ${fmt(spread.key, spread.best[1])} against ${team(spread.worst[0]).short} ${fmt(spread.key, spread.worst[1])} ${AXIS_UNIT[spread.key]}`)),
+      h("div.ax-head", h("small", "Where most clubs make their mark"), h("b", fav.label), h("span", `the strongest axis for ${fav.lean} of ${n} clubs this season`))),
+    h("ol.ax-rows", A.map((ax) => h("li.ax-row",
+      h("div.ax-name", h("b", ax.label), h(`span.ax-tag.${ax.style ? "style" : "output"}`, ax.style ? "style" : "output")),
+      h("p.ax-what", `${AXIS_DEF[ax.key][0].toUpperCase()}${AXIS_DEF[ax.key].slice(1)}, ${AXIS_UNIT[ax.key]}. League average ${fmt(ax.key, ax.avg)}; ${ax.inverted ? "best" : "most"} ${team(ax.best[0]).short} ${fmt(ax.key, ax.best[1])}, ${ax.inverted ? "worst" : "least"} ${team(ax.worst[0]).short} ${fmt(ax.key, ax.worst[1])}.`),
+      h("div.ax-r", { role: "img", "aria-label": `${ax.label} ${word(ax.r)} goes with points: r ${ax.r.toFixed(2)}` },
+        h("span.ax-r-track", h("i.ax-r-zero"), h(`i.ax-r-bar.${ax.r >= 0 ? "up" : "down"}`, { style: { [ax.r >= 0 ? "left" : "right"]: "50%", width: `${Math.abs(ax.r) * 50}%` } })),
+        h("small", `${word(ax.r)} goes with points · r ${signed(ax.r, 2)}`)),
+      h("span.ax-lean", h("b", ax.lean), h("small", ax.lean === 1 ? "club leans on it" : "clubs lean on it"))))),
+    note(`r is the correlation between each axis and points a game over every club-season in this data (${Object.keys(T.seasons).join(" and ")}, so far): 1 would mean the axis alone sorts the table, 0 that it tells you nothing. It shows what has gone with winning, not what causes it: chances created go with points partly because good sides create more. "Lean on" counts the clubs whose highest percentile is that axis. Recomputed after every round.`));
+}
+
+export async function renderTactics(main, rest, { club = null } = {}) {
+  const [T, Mg] = await Promise.all([json("data/tactics.json"), margins().catch(() => null)]);
   const IDX = state.IDX;
   let season = IDX.current;
   const S0 = T.seasons[season];
   const ids = () => Object.keys(T.seasons[season].teams);
   const leader = String(IDX.tables[IDX.current]?.[0]?.team_id);
-  let a = rest[0] && S0.teams[rest[0]] ? rest[0] : S0.teams[leader] ? leader : ids()[0], b = rest[1] && (S0.teams[rest[1]] || BASELINES[rest[1]]) ? rest[1] : "avg";
+  // a club's own tactics page has its dossier; the league's has the league
+  if (!club && rest[0] && S0.teams[rest[0]]) return location.replace(`#club/${rest[0]}/tactics`);
+  let a = club && S0.teams[String(club)] ? String(club) : S0.teams[leader] ? leader : ids()[0], b = "avg";
   let sx = "possession", sy = "creation", hot = null;
   const dossier = h("section.dossier"), readHost = h("div.tac-read"), big = h("div.radar-host.big"), spec = h("div.spec");
   const heatHost = h("div.terr"), scatterHost = h("div.scatter-wrap");
+  const routesHost = h("div.routes-host");
   const selA = h("select", { "aria-label": "Club", onchange: (e) => { a = e.target.value; draw(); } });
   const cmpStrip = h("div.cmp-strip", { role: "group", "aria-label": "Compare with" });
   const seasonSeg = h("div.seg", Object.keys(T.seasons).sort().reverse().map((s) => h("button", { type: "button", "data-v": s, onclick: () => { season = s; if (!T.seasons[s].teams[a]) a = ids()[0]; if (b && !BASELINES[b] && !T.seasons[s].teams[b]) b = "avg"; draw(); } }, s)));
   const axisOf = (k) => T.axes.find((x) => x.key === k);
   const fmt = (k, v) => (v == null ? "–" : k === "possession" || k === "directness" ? `${v.toFixed(1)}%` : k === "shot_quality" ? v.toFixed(3) : k === "penetration" || k === "ball_winning" ? v.toFixed(1) : v.toFixed(2));
-  const pick = (t) => { if (t === a) return; if (!BASELINES[b]) b = a; a = t; draw(); scrollTop(); };
+  const pick = (t) => { location.hash = `#club/${t}/tactics`; };
 
   function draw() {
-    history.replaceState(null, "", `#tactics/${a}${b ? `/${b}` : ""}`);
+    if (!club) return drawScatter(T.seasons[season]);
     if (b && !BASELINES[b] && !T.seasons[season].teams[b]) b = "avg";
     for (const x of seasonSeg.children) x.setAttribute("aria-pressed", x.dataset.v === season);
     const S = T.seasons[season], A = S.teams[a];
@@ -334,8 +393,7 @@ export async function renderTactics(main, rest) {
       h("span.cmp-label", "Compare with"),
       h("div.cmp-bench", [["avg", "League average"], ["top4", "Top-four average"], ["", "Nothing"]].map(([k, l]) =>
         h("button.cmp-b", { type: "button", "aria-pressed": (b || "") === k, onclick: () => setB(k || null) }, k ? h("i.sw.dash") : null, l))),
-      h("div.cmp-clubs", opts.filter((t) => t !== a).map((t) => h("button.cmp-club", { type: "button", "aria-pressed": t === b, title: team(+t).name, "aria-label": `Compare with ${team(+t).name}`,
-        vars: { "--c": clubColour(+t), "--ink": inkOn(clubColour(+t)) }, onclick: () => setB(t === b ? "avg" : t) }, team(+t).code))));
+      h("a.btn.ghost.cmp-vs", { href: `#versus/clubs/${a}/${ids().find((t) => t !== a && String(IDX.tables[season]?.[0]?.team_id) === t) || ids().find((t) => t !== a)}` }, "Against another club", icon("arrow")));
     const isBase = b && BASELINES[b];
     const ent = (t) => (BASELINES[t] ? { name: BASELINES[t][1], short: b === "avg" ? "Average club" : "Top-four average", d: S.baselines[BASELINES[t][0]] } : { name: team(+t).name, short: team(+t).short, d: S.teams[t] });
     const cm = distinctColours([a, b && !isBase ? b : null].filter(Boolean));
@@ -352,7 +410,7 @@ export async function renderTactics(main, rest) {
     // ------------------------------------------------ the dossier header
     dossier.replaceChildren(
       h("div.dossier-slab", { vars: { "--c": ca, "--ink": ink } },
-        h("span.dossier-code", team(+a).code),
+        crest(+a, 128, "dossier-crest"),
         h("span.dossier-pos", row ? h("b", nth(pos + 1)) : null, row ? "in the table" : "")),
       h("div.dossier-main",
         h("p.dossier-arch", h("span.arch-plate", arch), h("span.arch-note", "style label, read from the nine axes")),
@@ -387,6 +445,7 @@ export async function renderTactics(main, rest) {
       paras.push(`Against ${isBase ? `the ${ent(b).name.toLowerCase()}` : ent(b).name}, the biggest differences are ${diffs.map(({ k, d }) => `${axisOf(k).label.toLowerCase()} (${d > 0 ? "more" : "less"}, ${Math.abs(d)} percentile points)`).join(" and ")}.`);
     }
     const trait = (k, good) => h("li", h("b", axisOf(k).label), h("span", `${fmt(k, A.raw[k])} ${AXIS_UNIT[k]}`), h(`em.${good ? "up" : "down"}`, `${nth(rank(k))} of ${n}`));
+    routesHost.replaceChildren(routesCard(Mg, season, a) || note("No shot data for this club and season."));
     readHost.replaceChildren(
       h("div.read-text", h("h3.card-title", "How they play"), paras.map((t) => h("p", t))),
       h("div.read-lists",
@@ -416,39 +475,34 @@ export async function renderTactics(main, rest) {
               h("div.spec-line",
                 vals.filter(([t]) => t !== a && t !== b).map(([t, v]) => h("span.spec-dot", { style: { left: X(v) }, vars: { "--c": clubColour(+t) }, "data-code": team(+t).code, title: `${team(+t).name}: ${fmt(k, v)}` })),
                 bv != null ? (isBase ? h("span.spec-mark.b.base", { style: { left: X(bv) }, title: `${ent(b).name}: ${fmt(k, bv)}` })
-                  : h("span.spec-mark.b.club", { style: { left: X(bv) }, vars: { "--c": cb, "--ink": inkOn(cb) } }, h("span", team(+b).code))) : null,
-                h("span.spec-mark.a", { style: { left: X(A.raw[k]) }, vars: { "--c": ca, "--ink": ink } }, h("span", team(+a).code)))));
+                  : h("span.spec-mark.b.club", { style: { left: X(bv) }, vars: { "--c": cb, "--ink": inkOn(cb) } }, crest(+b, 26))) : null,
+                h("span.spec-mark.a", { style: { left: X(A.raw[k]) }, vars: { "--c": ca, "--ink": ink } }, crest(+a, 34)))));
         })]));
     if (moving()) window.gsap.from(spec.querySelectorAll(".spec-mark"), { left: "50%", duration: 0.9, ease: "expo.out", stagger: 0.02 });
 
     // ------------------------------------------------ territory
     const H = S.heat, th = H?.teams?.[a];
     if (th) {
-      const read = h("p.heat-read", "Point at the pitch to read a zone.");
-      const say = (z, diff) => { if (!z) return read.replaceChildren("Point at the pitch to read a zone."); read.replaceChildren(h("b", z.third), diff
-        ? ` · ${z.v.toFixed(1)} touches a game here against ${z.avg.toFixed(1)} for the average club (${signed(z.v - z.avg, 1)})` : ` · ${z.v.toFixed(1)} touches a game`); };
-      const m1 = h("div.heat"), m2 = h("div.heat");
-      C.heatSmooth(m1, th.grid, { ramp: "inferno", label: `${team(+a).name}: touches per game by zone`, onCell: (z) => say(z, false) });
-      C.heatSmooth(m2, th.grid, { avg: H.league, label: `${team(+a).name} against the league-average club`, onCell: (z) => say(z, true) });
+      const read = h("p.heat-read");
+      const zm = h("div.zm-host");
+      C.zoneMap(zm, { a: th.grid, b: H.league, ca, names: [team(+a).short, "Average club"], label: `${team(+a).name}: share of touches by zone against the average club`,
+        onZone: (z) => read.replaceChildren(...(z ? [h("b", z.where), ` · ${pct(z.a, 1)} of ${team(+a).short}'s touches, ${pct(z.b, 1)} for the average club`] : ["Point at a zone to read it."])) });
+      read.replaceChildren("Point at a zone to read it.");
       const share = (g, f) => { let t = 0, x = 0; g.forEach((r, i) => r.forEach((v, j) => { t += v; if (f(i, j)) x += v; })); return t ? x / t : 0; };
       const C3 = th.grid[0].length / 3, R = th.grid.length;
       const parts = [["Own third", (i, j) => j < C3], ["Middle third", (i, j) => j >= C3 && j < 2 * C3], ["Final third", (i, j) => j >= 2 * C3], ["Down the flanks", (i) => i < R * 0.3 || i >= R * 0.7]];
       heatHost.replaceChildren(
+        h("p.sec-lede", `Where ${team(+a).short} have the ball. The pitch is cut into eighteen zones; each shows the share of all their touches that happen there, attacking left to right. The colour is how far that is from the average club: ${team(+a).short}'s colour where they are there more, grey where less.`),
         h("div.terr-grid",
-          h("div.card", h("h3.card-title", "Where they have the ball", h("small", `${th.matches} matches with touch maps`)), m1,
-            h("div.heat-legend", h("span", "fewer"), h("i.ramp"), h("span", "more touches a game"))),
-          h("div.card", h("h3.card-title", "Against the average club", h("small", `league: ${H.matches} matches`)), m2,
-            h("p.heat-key", h("span.hk-more", "more than average"), h("span.hk-less", "less than average"))),
+          h("div.card", h("h3.card-title", "Their touches, zone by zone", h("small", `${th.matches} matches with touch maps · small figure: points above or below the average club`)), zm, read),
           h("div.card.terr-split", h("h3.card-title", "Share of their touches"),
             h("ul.split-bars", parts.map(([l, f]) => { const v = share(th.grid, f), lv = share(H.league, f);
               return h("li", h("span.sb-label", l), h("span.sb-track", h("i", { style: { width: `${v * 100}%` }, vars: { "--c": ca } }), h("i.avg", { style: { left: `${lv * 100}%` } })),
                 h("b", pct(v)), h("small", `avg ${pct(lv)}`)); })),
-            note("Dashed tick: the league-average club. Attacking left to right."))),
-        read);
+            note("Dashed tick: the league-average club."))));
       if (moving()) window.gsap.from(heatHost.querySelectorAll(".split-bars i:not(.avg)"), { width: 0, duration: 1, ease: "expo.out", stagger: 0.08 });
     } else heatHost.replaceChildren(note("FotMob has not published touch maps for enough of this club's matches this season."));
 
-    drawScatter(S, ca);
   }
 
   // ------------------------------------------------ the league on two axes
@@ -474,7 +528,7 @@ export async function renderTactics(main, rest) {
     for (const t of Object.keys(S.teams)) {
       let el = existing.get(t);
       if (!el) {
-        el = h("button.sc-pt", { type: "button", "data-t": t, vars: { "--c": clubColour(+t), "--ink": inkOn(clubColour(+t)) }, onclick: () => pick(t) }, team(+t).code);
+        el = h("button.sc-pt", { type: "button", "data-t": t, vars: { "--c": clubColour(+t), "--ink": inkOn(clubColour(+t)) }, onclick: () => pick(t) }, chip(+t));
         fr.append(el);
         const [x, y] = pt(t); Object.assign(el.style, { left: `${x}%`, bottom: `${y}%` });
       }
@@ -496,18 +550,21 @@ export async function renderTactics(main, rest) {
     h("div.scatter-host", h("span.sc-y-label"), plot, h("span.sc-x-label")),
     note("Each club's percentile on the two axes chosen, this season. Dashed lines: the league average; ringed cross: the average top-four side. Tap a club to open its dossier."));
 
-  main.replaceChildren(page(
-    screenHead("04", "Tactics", "How every club plays, from its own match numbers: what the latest round looked like, a written read of any club, nine axes against the rest of the league, where on the pitch they have the ball, and the whole league on any two axes you choose."),
-    roundSection(T),
-    h("div.dossier-sign", sign(null, "Club dossier")),
-    h("div.controls.dossier-controls", seasonSeg, h("label.sel", h("span", "Club"), selA), cmpStrip),
+  main.replaceChildren(club ? page(
+    h("div.controls.dossier-controls", seasonSeg, cmpStrip),
     dossier,
     readHost,
     h("section.block", sign(null, "Nine axes"),
       h("div.tac", big, spec),
-      h("p.radar-key", h("span.k-style", "Style axes"), " neither end is better · ", h("span.k-output", "Output axes"), " more is better · ↺ turned round so higher means conceding less")),
-    h("section.block", sign("04.2", "Territory"), heatHost),
-    h("section.block", sign("04.3", "The league on two axes"), scatterHost),
+      h("p.radar-key", h("span.k-style", "Style axes"), " neither end is better · ", h("span.k-output", "Output axes"), " more is better · ↺ turned round so higher means conceding less"),
+      h("p.note", "Each axis is ranked after allowing for the opponents faced: 55% of the ball against Manchester City counts for more than 55% against a side that sits deep. The numbers in the read are as played. ",
+        h("a", { href: "#tactics" }, "What each axis measures, and which ones go with points"), ".")),
+    h("section.block", sign(null, "Routes to goal"), h("p.sec-lede", "Where the chances come from, and where they are given away: open play, the counter, corners, other set pieces and penalties."), routesHost),
+    h("section.block", sign(null, "Territory"), heatHost)) : page(
+    screenHead(null, "Tactics", "How the league plays: what the latest round looked like, what each of the nine axes measures and which ones have gone with points, the whole league on any two axes you choose, and who is best at what. Every club's own dossier is on its page."),
+    roundSection(T),
+    axesExplained(T, IDX),
+    h("section.block", sign(null, "The league on two axes"), scatterHost),
     unitsStrips(IDX)));
   draw();
 }
@@ -521,7 +578,7 @@ function unitsStrips(IDX) {
     h("ol.ranks", U.boards.map((b) => h("li.rank-strip",
       h("div.rank-title", h("b", b.title), h("small", b.unit)),
       b.teams.map((t, i) => h(`div.rank-cell${i === 0 ? ".first" : ""}`, { vars: { "--c": clubColour(t), "--ink": inkOn(clubColour(t)) } },
-        h("span.rank-slab", team(t).code), h("span.rank-team", team(t).short), h("b.rank-val", val(b, t)))),
+        h("span.rank-slab", crest(t, 34)), h("span.rank-team", team(t).short), h("b.rank-val", val(b, t)))),
       h("p.rank-note", b.note)))));
 }
 
@@ -535,7 +592,7 @@ function patternStrips(IDX) {
       h("ol", S.stars.map((x) => h("li",
         chip(x.team_id), h("b.star-share", pct(x.share)),
         h("span", h("a", { href: `#players/${x.player_id}` }, x.name), ` carries ${pct(x.share)} of ${team(x.team_id).short}'s xG and xA.`,
-          x.stand_in ? h("span.dim", ` Closest profile in the squad: ${x.stand_in.name}, ${pct(x.stand_in.sim)} alike.`) : null))))) : null);
+          x.stand_in ? h("span.dim", x.stand_in.sim >= 0.4 ? ` Closest profile in the squad: ${x.stand_in.name}, ${pct(x.stand_in.sim)} alike.` : " Nobody else in the squad plays like him.") : null))))) : null);
 }
 
 // ================================================================ 05 players: cards, scouting reports, DNA
@@ -587,7 +644,7 @@ function playerCard(p, { size = "", onclick, selected = false, flip = false, onO
     h("div.fc-top",
       h("b.fc-ovr", C_.overall),
       h("span.fc-pos", code),
-      h("span.fc-club", { vars: { "--c": c, "--ink": inkOn(c) } }, t.code)),
+      h("span.fc-club", crest(p.team_id, 40))),
     photo,
     h("div.fc-name", h("b", surname)),
     h("ol.fc-attrs", C_.attrs.map((a) => h("li", h("b", a.value), h("span", a.key)))),
@@ -794,7 +851,7 @@ function duosSection(P, byId, open) {
   function draw() {
     const list = all.filter((x) => !club || String(x.team_id) === club);
     host.replaceChildren(...list.map((x, i) => h("li.duo", { vars: { "--c": clubColour(x.team_id), "--ink": inkOn(clubColour(x.team_id)) } },
-      h("span.duo-slab", team(x.team_id).code),
+      h("span.duo-slab", crest(x.team_id, 36)),
       h("span.duo-names", who(x.a, x.a_name), h("i", "+"), who(x.b, x.b_name)),
       h("span.duo-bar", h("i", { style: { width: `${(x.chemistry / max) * 100}%` } })),
       h("b.duo-val", signed(x.chemistry, 2)),
@@ -810,14 +867,24 @@ function duosSection(P, byId, open) {
     note("Chemistry: the side's xG difference per 90 with both on, beyond what each adds alone (both on, minus only one, plus neither), shrunk towards zero until the pair has played plenty together. Momentum is FotMob's minute-by-minute pressure, read the same way."));
 }
 
-export async function renderPlayers(main, rest) {
-  const P = await json("data/players.json");
+// what each DNA strand is made of: the mean of these per-90 percentiles, inside his position group
+const DNA_WHAT = {
+  finishing: "Getting shots away: xG, shots and touches in the opposition box.", creativity: "Making chances for others: xA, chances created and crosses.",
+  progression: "Moving the ball up the pitch: passes into the final third, line-breaking passes and long balls.", security: "Keeping the ball: pass accuracy and how rarely he is dispossessed (fewer is better).",
+  involvement: "How much of the game goes through him: touches, passes and fouls won.", defending: "Winning the ball: tackles, interceptions and recoveries.",
+  aerial: "Defending the air and the box: aerial duels won, clearances and blocks.",
+  stopping: "Goals prevented against the xGOT faced, and save percentage.", reflexes: "Diving saves and saves from inside the box.", command: "Crosses claimed and punched.",
+  sweeping: "Coming off his line to clear behind the defence.", distribution: "Accurate long balls.", passing: "Pass accuracy and how much he passes in the build-up.", reliability: "Errors leading to shots, turned round: higher means fewer.",
+};
+
+export async function renderPlayers(main, rest, { club: clubId = null } = {}) {
+  const [P, Mg] = await Promise.all([json("data/players.json"), margins().catch(() => null)]);
   const IDX = state.IDX;
   const byId = new Map(P.players.map((p) => [String(p.player_id), p]));
   const rated = [...P.players].sort((a, b) => b.card.overall - a.card.overall || a.card.rank - b.card.rank);
-  let pid = rest[0] && byId.has(rest[0]) ? rest[0] : String(rated[0].player_id);
-  let pos = "ALL", sort = "rating", club = "", minMin = 0;
-  let showAll = false;
+  let pid = rest[0] && byId.has(rest[0]) ? rest[0] : String((clubId ? rated.find((p) => p.team_id === clubId) : null)?.player_id ?? rated[0].player_id);
+  let pos = "ALL", sort = "rating", club = clubId ? String(clubId) : "", minMin = 0;
+  let showAll = !!clubId;
   let cmp = null;
   const gallery = h("div.gallery"), detail = h("div.detail", { id: "player-detail" });
   const input = h("input.search", { type: "search", placeholder: "Find a player: Saka, Rice, Haaland…", "aria-label": "Find a player", autocomplete: "off" });
@@ -876,7 +943,7 @@ export async function renderPlayers(main, rest) {
   const posName = POS_WORD;
 
   function drawDetail() {
-    history.replaceState(null, "", `#players/${pid}`);
+    history.replaceState(null, "", clubId ? `#club/${clubId}/players/${pid}` : `#players/${pid}`);
     const me = byId.get(pid);
     let other = cmp ? byId.get(cmp) : null;
     if (other && (other.pos === "GK") !== (me.pos === "GK")) { cmp = null; other = null; }
@@ -933,9 +1000,12 @@ export async function renderPlayers(main, rest) {
             DNA.map((x) => { const a = me.dna[x.key], b2 = other.dna[x.key]; return h("tr", h("th", { scope: "row" }, x.label), h("td", a), h("td", b2), h("td", a >= 60 && b2 >= 60 ? "both strong" : a <= 30 && b2 <= 30 ? "both light" : "")); }))),
         note("Likeness weighs all twenty per-90 numbers at once; the strands both players share at 60 or above are what drive it most.")) : null,
       h("div.pd-grid",
-        h("div.card", h("h3.card-title", "DNA", h("small", "dashed: average and top-10% of his position")), radarHost),
+        h("div.card", h("h3.card-title", "DNA", h("small", "dashed: average and top-10% of his position")), radarHost,
+          h("dl.dna-what", DNA.map((x) => [h("dt", x.label, h("b", me.dna[x.key] ?? "–")), h("dd", DNA_WHAT[x.key] || "")])),
+          note(`A player's DNA is his shape, not his quality: each strand is a percentile among ${POS_WORD[me.pos] || "players"} (50 is the middle of the group), per 90 minutes. A centre-back is not meant to score high on finishing.`)),
         h("div.card", h("h3.card-title", "Plays most like", h("small", `other ${POS_WORD[me.pos]}, like for like`)), h("div.minis", me.like.slice(0, 4).map(mini)),
           me.squad_like?.length ? [h("h4.sub-title", "Closest in his own squad"), h("div.minis", me.squad_like.slice(0, 2).map(mini))] : null)),
+      h("a.btn.pd-cmp", { href: `#versus/players/${me.player_id}/${me.like?.[0]?.player_id ?? ""}` }, `${me.name.split(" ").slice(-1)[0]} head to head`, icon("arrow")),
       wherePlays(me, P, open),
       rolesCard(me, P, cme),
       partnersCard(me, byId, open),
@@ -949,29 +1019,41 @@ export async function renderPlayers(main, rest) {
         note("Percentiles among players in the same position group with 720+ minutes since 2025/26, per 90 minutes.")));
   }
 
-  // award races and form, moved here from the home page
-  const A = IDX.season?.awards, F = IDX.season?.form;
+  // the league's boards, one at a time: the Golden Boot, form, finishing, match-winners, partnerships
+  const A = IDX.season?.awards, F = IDX.season?.form, pick = (id) => (byId.has(String(id)) ? open(id) : null);
+  const BOARDS = clubId ? [] : [
+    ["awards", "Award races", () => A && h("section.block", sign(null, "Award races"), h("div.two", awardRace(A.goals, "Golden Boot", "goals", byId, open), awardRace(A.assists, "Top assists", "assists", byId, open)))],
+    ["form", "Hot and cold", () => F && h("section.block", sign(null, "Hot and cold"), formBoard(F, byId, open),
+      note(`xG + xA per 90 over each player's last ${F.window} games against his own normal output since 2021. "Unusual" counts how far out of his normal range the spell is, in standard deviations of his own five-game spells: beyond 2 is rare. It reads form, not fitness.`))],
+    ["finish", "Finisher or lucky?", () => finishingSection(Mg, pick)],
+    ["winners", "Match-winners", () => winnersSection(state.IDX, Mg, pick)],
+    ["duos", "Partnerships", () => duosSection(P, byId, open)],
+  ].filter(([, , f]) => f());
+  let board = BOARDS[0]?.[0];
+  const boardTabs = h("div.board-tabs", { role: "tablist", "aria-label": "The league's player boards" });
+  const boardHost = h("div.board-host");
+  const drawBoard = () => {
+    boardTabs.replaceChildren(...BOARDS.map(([k, l]) => h("button.board-tab", { type: "button", role: "tab", "aria-selected": k === board, onclick: () => { board = k; drawBoard(); } }, l)));
+    boardHost.replaceChildren(BOARDS.find(([k]) => k === board)[2]());
+  };
+  if (BOARDS.length) drawBoard();
+  const finder = h("div.players-top",
+    h("div",
+      h("div.controls", h("div.search-wrap", icon("search"), input, results), seg),
+      h("div.controls.sub", h("label.sel", h("span", "Sort"), sortSel), clubId ? null : h("label.sel", h("span", "Club"), clubSel), h("label.sel", h("span", "Minutes"), minSel), countEl),
+      chipsEl),
+    h("aside.how",
+      h("h3.card-title", "How the card rating works"),
+      h("ol.how-steps",
+        h("li", h("b", "Who is in it"), `Every player with ${P.min_minutes}+ Premier League minutes since ${P.seasons[0]} who has played this season: ${P.players.length} players, ${P.gk?.count ?? 0} of them goalkeepers.`),
+        h("li", h("b", "What it measures"), "Seven strands of per-90 output (finishing, creativity, progression, ball security, involvement, defending, aerial), each a percentile against his own position group. Keepers have their own seven: shot-stopping, reflexes, command of the box, sweeping, distribution, passing and avoiding errors."),
+        h("li", h("b", "How it becomes one number"), `The strands are blended for each role in his position (a striker and a creator weigh them differently) and he is rated in the role where he ranks highest. His standing in that role is scaled from ${P.card_scale[0]}, the lowest in his position, to ${P.card_scale[1]}, the highest.`),
+        h("li", h("b", "What it is not"), "It is Full Time's own rating, not FIFA's, and not FotMob's 0–10 match ratings, which appear on match pages. The meters on each card are the raw percentiles."))));
   main.replaceChildren(page(
-    screenHead("05", "Players", "Every player with 720 minutes or more since last season, keepers included, rated on the same scale within his position and described in plain words. Tap a card to turn it over for his DNA; the back opens his full scouting report."),
-    h("div.players-top",
-      h("div",
-        h("div.controls", h("div.search-wrap", icon("search"), input, results), seg),
-        h("div.controls.sub", h("label.sel", h("span", "Sort"), sortSel), h("label.sel", h("span", "Club"), clubSel), h("label.sel", h("span", "Minutes"), minSel), countEl),
-        chipsEl),
-      h("aside.how",
-        h("h3.card-title", "How the card rating works"),
-        h("ol.how-steps",
-          h("li", h("b", "Who is in it"), `Every player with ${P.min_minutes}+ Premier League minutes since ${P.seasons[0]} who has played this season: ${P.players.length} players, ${P.gk?.count ?? 0} of them goalkeepers.`),
-          h("li", h("b", "What it measures"), "Seven strands of per-90 output (finishing, creativity, progression, ball security, involvement, defending, aerial), each a percentile against his own position group. Keepers have their own seven: shot-stopping, reflexes, command of the box, sweeping, distribution, passing and avoiding errors."),
-          h("li", h("b", "How it becomes one number"), `The strands are blended for each role in his position (a striker and a creator weigh them differently) and he is rated in the role where he ranks highest. His standing in that role is scaled from ${P.card_scale[0]}, the lowest in his position, to ${P.card_scale[1]}, the highest.`),
-          h("li", h("b", "What it is not"), "It is MATCHTEXT's own rating, not FIFA's, and not FotMob's 0–10 match ratings, which appear on match pages. The meters on each card are the raw percentiles.")))),
-    gallery,
-    h("div.gallery-more", moreBtn),
-    detail,
-    A ? h("section.block", sign("05.1", "Award races"), h("div.two", awardRace(A.goals, "Golden Boot", "goals", byId, open), awardRace(A.assists, "Top assists", "assists", byId, open))) : null,
-    F ? h("section.block", sign("05.2", "Hot and cold"), formBoard(F, byId, open),
-      note(`xG + xA per 90 over each player's last ${F.window} games against his own normal output since 2021. "Unusual" counts how far out of his normal range the spell is, in standard deviations of his own five-game spells: beyond 2 is rare. It reads form, not fitness.`)) : null,
-    duosSection(P, byId, open)));
+    clubId ? null : screenHead(null, "Players", "The league's players: who leads the races, who is in form, who finishes better than his chances, whose goals win points and which team-mates make each other better. Below, every player with 720 minutes or more since last season, rated within his position."),
+    BOARDS.length ? h("section.block.boards", boardTabs, boardHost) : null,
+    h("section.block", sign(null, clubId ? `${team(clubId).short}'s squad` : "Every player"), finder, gallery, h("div.gallery-more", moreBtn)),
+    detail));
   drawGallery(true);
   drawDetail();
   if (rest[0]) requestAnimationFrame(() => document.getElementById("player-detail")?.scrollIntoView({ block: "start" }));
@@ -979,10 +1061,13 @@ export async function renderPlayers(main, rest) {
 
 // ================================================================ 06 manager's desk
 
-export async function renderManagers(main, rest) {
+export async function renderManagers(main, rest, { club = null } = {}) {
   const D = await json("data/desk.json");
   const list = D.managers;
-  let cid = rest[0] && list.some((m) => String(m.coach_id) === rest[0]) ? rest[0] : String(list[0].coach_id);
+  // inside a club: that club's manager's desk. On the league's own page: every manager, side by side.
+  let cid = club ? String(list.find((m) => m.team_id === club)?.coach_id ?? "") : null;
+  if (club && !cid) { main.replaceChildren(page(note("No manager in this data for this club yet."))); return; }
+  const goDesk = (m) => { location.hash = `#club/${m.team_id}/manager`; };
   const desk = h("div.desk");
   const roster = h("ol.roster");
   let established = true, shapeSel = null;
@@ -991,7 +1076,7 @@ export async function renderManagers(main, rest) {
   const dot = h("div.dotplot");
 
   function drawRoster() {
-    roster.replaceChildren(...list.filter((m) => !established || m.games >= 15 || String(m.coach_id) === cid).map((m) => h("li", h("button", { type: "button", "aria-pressed": String(m.coach_id) === cid, onclick: () => { cid = String(m.coach_id); draw(); } },
+    roster.replaceChildren(...list.filter((m) => !established || m.games >= 15 || String(m.coach_id) === cid).sort((a, b) => b.ppg - a.ppg).map((m) => h("li", h("button", { type: "button", "aria-pressed": String(m.coach_id) === cid, onclick: () => goDesk(m) },
       chip(m.team_id), h("b", m.name), h("span.r-ppg", m.ppg.toFixed(2)), h("small", `${m.games} games`, m.games < 15 ? h("span.small-sample", "small sample") : null)))));
   }
   function drawDots() {
@@ -1026,7 +1111,7 @@ export async function renderManagers(main, rest) {
         h("span.dp-league", { style: { left: `${X(D.league.first_sub)}%` } }, h("small", `league ${D.league.first_sub.toFixed(1)}'`)),
         ...placed.map(([m, x, r]) => h("button.dp-plate", { type: "button", style: { left: `${x}%`, bottom: `${8 + r * 30}px` }, vars: { "--c": clubColour(m.team_id), "--ink": inkOn(clubColour(m.team_id)) },
           "aria-pressed": String(m.coach_id) === cid, "aria-label": `${m.name}: first change at ${m.first_sub.toFixed(1)} minutes on average`,
-          onpointerenter: () => say(m), onpointerleave: () => say(null), onfocus: () => say(m), onblur: () => say(null), onclick: () => { cid = String(m.coach_id); draw(); } }, team(m.team_id).code)));
+          onpointerenter: () => say(m), onpointerleave: () => say(null), onfocus: () => say(m), onblur: () => say(null), onclick: () => goDesk(m) }, chip(m.team_id))));
       if (moving()) window.gsap.from(track.querySelectorAll(".dp-plate"), { left: `${X(D.league.first_sub)}%`, opacity: 0, duration: 0.9, ease: "expo.out", stagger: 0.03 });
     });
   }
@@ -1062,8 +1147,7 @@ export async function renderManagers(main, rest) {
       h("div.shape-key", h("span", h("i.k-ring"), "where the formation draws him"), h("span", h("i.k-dot", { vars: { "--c": c } }), "where his touches actually were (average)")), info);
   }
   function draw() {
-    history.replaceState(null, "", `#managers/${cid}`);
-    drawRoster(); drawDots();
+    if (!club) { drawRoster(); drawDots(); return; }
     const m = list.find((x) => String(x.coach_id) === cid);
     const c = clubColour(m.team_id);
     const rank = (k, low = false) => (m.rank?.[k] && m.ranked_among ? h("small.rank", `${low ? m.ranked_among + 1 - m.rank[k] : m.rank[k]} of ${m.ranked_among}`) : null);
@@ -1071,7 +1155,7 @@ export async function renderManagers(main, rest) {
     const maxTime = Math.max(...m.sub_timing.map((s) => s.share), 0.01);
     desk.replaceChildren(
       h("div.desk-head", { vars: { "--c": c, "--ink": inkOn(c) } },
-        h("span.desk-slab", team(m.team_id).code),
+        h("span.desk-slab", crest(m.team_id, 76)),
         h("div", h("h2.desk-name", m.name), h("p.desk-meta", `${team(m.team_id).name} · current spell from ${fullDate(m.since)}${m.since <= "2021-08-14" ? " (or earlier: the data starts in 2021)" : ""} · ${m.games} Premier League games in this data${m.teams.length > 1 ? ` across ${m.teams.length} clubs` : ""}`)),
         h("div.desk-record", h("b", `${m.w}-${m.d}-${m.l}`), h("small", "won-drawn-lost"))),
       h("div.desk-report", h("h3.card-title", "The desk in words"), m.report.map((t) => h("p", t))),
@@ -1104,6 +1188,23 @@ export async function renderManagers(main, rest) {
           h("p.note", "Matches before 2025/26 have no page here; later ones open the match report."))),
       shapeCard(m, c));
   }
+  /** Every established manager's change swing with its 95% range: who the games turn towards once he acts. */
+  function swingCard() {
+    const ms = list.filter((x) => x.change_swing != null && x.games >= 15).sort((a, b) => b.change_swing - a.change_swing);
+    if (!ms.length) return null;
+    const lim = Math.max(...ms.map((x) => Math.abs(x.change_swing) + x.change_swing_ci));
+    const X = (v) => `${50 + (v / lim) * 50}%`;
+    const clear = ms.filter((x) => Math.abs(x.change_swing) > x.change_swing_ci);
+    return h("div.card.swing", h("h3.card-title", "After he makes a change", h("small", "xG difference a game, against what sides normally do at that score and stage")),
+      h("ol.swing-rows", ms.map((x) => h(`li${String(x.coach_id) === cid ? ".on" : ""}`, { vars: { "--c": clubColour(x.team_id) } },
+        h("button", { type: "button", onclick: () => goDesk(x) }, chip(x.team_id), h("span", x.name)),
+        h("span.swing-track", h("i.swing-zero"),
+          h("i.swing-ci", { style: { left: X(x.change_swing - x.change_swing_ci), width: `${(x.change_swing_ci / lim) * 100}%` } }),
+          h("i.swing-dot", { style: { left: X(x.change_swing) } })),
+        h("b", `${signed(x.change_swing, 2)} ±${x.change_swing_ci.toFixed(2)}`)))),
+      h("p.note", `Each side's xG difference per 90 after the first change (made between 30' and 80') minus before it, less the league's average for a first change at the same score and stage, so chasing a game doesn't count as a good change. The line is the 95% range. ${clear.length
+        ? `Clear of chance: ${clear.map((x) => x.name).join(", ")}.` : "No current manager is clear of chance: a game's swing varies by about 2 xG either way, and split in half, managers' records barely agree with themselves. What happens after the changes is mostly the game, not the manager."}`));
+  }
   function shapeCard(m, c) {
     const sh = m.shapes.find((x) => x.formation === shapeSel && x.detail) || m.shapes.find((x) => x.detail);
     if (!sh) return null;
@@ -1119,10 +1220,12 @@ export async function renderManagers(main, rest) {
             h("ol.mover-list", moved.slice(0, 6).map((x) => h("li", h("a", { href: `#players/${x.id}` }, x.name), h("span", x.roles.map((r) => h("span.role-chip", `${r.name} ${r.n}`))))))] : null)),
       note("Slots are drawn where FotMob's line-up graphic puts them, attacking left to right. The dots are the average position of that slot's touches in matches with touch maps, so a full-back who bombs on shows a long line forward. A player's page shows how his side fared in each role, with opponents weighed."));
   }
-  main.replaceChildren(page(
-    screenHead("06", "The manager's desk", "How each current Premier League manager runs a game, from every league match he has managed since 2021/22: his shapes, when and in what state he makes changes, what his bench delivers and how his sides respond to going behind."),
-    h("div.desk-layout", h("aside.card.roster-card", h("h3.card-title", "Current managers"), estToggle, roster), h("div", desk, h("div.card", dot))),
-    note("All figures cover Premier League matches from 2021/22 on only, not a manager's whole career. Ranks ('3rd of 14') compare established current managers with 15 or more games in this data; newer managers are shown but not ranked.")));
+  const scope = note("All figures cover Premier League matches from 2021/22 on only, not a manager's whole career. Ranks ('3rd of 14') compare established current managers with 15 or more games in this data; newer managers are shown but not ranked.");
+  main.replaceChildren(club ? page(desk, scope) : page(
+    screenHead(null, "Managers", "Every current Premier League manager against the others, from every league match he has managed since 2021/22. Tap one to open his desk on his club's page: his shapes, when and in what state he changes a game, what his bench delivers and how his sides respond to going behind."),
+    h("div.mgr-league", h("div.card.roster-card", h("h3.card-title", "Points a game", h("small", "tap a manager for his desk")), estToggle, roster), h("div.card", dot)),
+    swingCard(),
+    scope));
   draw();
 }
 
@@ -1132,7 +1235,7 @@ export const GLOSSARY = [
   ["xG (expected goals)", "The chance a shot is scored, from where and how it was taken (FotMob's model). A side's xG is the sum over its shots.", "More is better for the side shooting."],
   ["xGOT (on target)", "The chance once the shot's placement is known. Only shots on target have one.", "More is better for the shooter; above xG means good placement."],
   ["xA (expected assists)", "The xG of the shots a player's passes set up.", "More is better."],
-  ["Clear chance", "MATCHTEXT's own count: a shot worth 0.3 xG or more.", "More is better."],
+  ["Clear chance", "Full Time's own count: a shot worth 0.3 xG or more.", "More is better."],
   ["Big chance (FotMob)", "FotMob's analysts' call on a chance a player should reasonably score. Not an xG cut-off, so it can disagree with clear chances.", "More is better."],
   ["Ball-winning", "Recoveries per game, with tackles and duels won in the learned match model.", "More means the side wins the ball back more often; not a quality score on its own."],
   ["Solidity", "xG conceded per game, turned round so that higher on the radar means conceding less.", "Higher is better (it is the one reversed axis)."],
@@ -1141,7 +1244,7 @@ export const GLOSSARY = [
   ["Percentile", "The share of comparable performances below this one: other players in the same position group, or other team-games that season.", "Higher is more of the thing, not always better (see the reversed axes)."],
   ["RPS (ranked probability score)", "How far a home/draw/away forecast was from what happened, respecting that a draw sits between the two wins.", "Lower is better. Guessing the league's average result every time scores about 0.23."],
   ["Brier score", "Squared distance between the three forecast probabilities and the result.", "Lower is better."],
-  ["Card rating", "MATCHTEXT's player rating: position percentiles blended for the player's best role, scaled 58–91 within each position.", "Higher is better; compare within a position."],
+  ["Card rating", "Full Time's player rating: position percentiles blended for the player's best role, scaled 58–91 within each position.", "Higher is better; compare within a position."],
   ["FotMob rating", "FotMob's 0–10 rating for one player in one match.", "Higher is better; used on match pages only."],
 ];
 
@@ -1197,7 +1300,7 @@ export async function renderData(main, rest = []) {
       h("div", h("small", "Data through"), h("b", D.data_through ? fullDate(D.data_through) : "–")),
       h("div", h("small", "Site built"), h("b", fullDate(D.built))),
       h("div", h("small", "Event checks"), h("b", `${D.checks.matches - D.checks.flagged} of ${D.checks.matches} reconcile`)),
-      h("div", h("small", "Next round"), h("b", IDX.as_of?.next_round ? `Round ${IDX.as_of.next_round}, ${date(IDX.as_of.next_kickoff)}` : "–"))),
+      h("div", h("small", "Next game"), h("b", IDX.as_of?.next_round ? `Round ${IDX.as_of.next_round}, ${date(IDX.as_of.next_kickoff)}` : "–"))),
     h("section.block", sign("07.1", "Sources"),
       h("div.table-wrap", h("table.data-table",
         h("thead", h("tr", h("th", "Source"), h("th", "Used for"), h("th", "How"), h("th", "Last fetched"))),
@@ -1228,9 +1331,9 @@ export async function renderData(main, rest = []) {
               h("tbody", Cc.bands.map((b) => h("tr", h("td", b.band), h("td", b.n), h("td", pct(b.fav_won)), h("td", h("b", b.model_rps.toFixed(3))), h("td", b.market_rps.toFixed(3))))))),
             note("Drift check: if the model's score worsened season on season against the market, the by-season table would show it.")))),
       h("div.dl-row",
-        h("button.btn", { type: "button", onclick: () => csv("matchtext-calibration.csv", [["source", "bin_low", "bin_high", "mean_forecast", "observed_rate", "forecasts"],
+        h("button.btn", { type: "button", onclick: () => csv("fulltime-calibration.csv", [["source", "bin_low", "bin_high", "mean_forecast", "observed_rate", "forecasts"],
           ...Cc.model.map((b) => ["model", b.lo, b.hi, b.pred, b.obs, b.n]), ...Cc.market.map((b) => ["market", b.lo, b.hi, b.pred, b.obs, b.n])]) }, "Download calibration CSV"),
-        h("button.btn", { type: "button", onclick: () => csv("matchtext-backtest.csv", [["season", "matches", "model_rps", "market_rps", "naive_rps", "model_minus_market", "ci95", "model_brier", "market_brier", "naive_brier"],
+        h("button.btn", { type: "button", onclick: () => csv("fulltime-backtest.csv", [["season", "matches", "model_rps", "market_rps", "naive_rps", "model_minus_market", "ci95", "model_brier", "market_brier", "naive_brier"],
           ...Object.entries(BT).map(([k, b]) => [k, b.n, b.model_rps, b.market_rps ?? "", b.naive_rps, b.vs_market ?? "", b.vs_market_ci ?? "", Cc.seasons[k]?.model_brier ?? "", Cc.seasons[k]?.market_brier ?? "", Cc.seasons[k]?.naive_brier ?? ""])]) }, "Download backtest CSV"),
         h("a.btn", { href: "#forecast" }, "Forecast terminal and live log", icon("arrow")))),
     h("section.block#glossary", sign("07.6", "Glossary"),
