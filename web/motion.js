@@ -56,7 +56,7 @@ export function reveal(root) {
     G.set(s, { "--rule": 0 });
     let split = null;
     if (window.SplitText && title && !title.dataset.split) {
-      split = new window.SplitText(title, { type: "chars", mask: "chars" });
+      split = new window.SplitText(title, { type: "words,chars", mask: "chars" });
       title.dataset.split = "1";
       G.set(split.chars, { yPercent: 110 });
     }

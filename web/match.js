@@ -59,7 +59,7 @@ function hero(M) {
     h("div.hero-inner",
       h("nav.crumbs", { "aria-label": "Breadcrumb" },
         h("a", { href: "#/results" }, "Matches"), h("span", "›"), h("span", m.season), h("span", "›"), h("span", `Round ${m.round}`), h("span", "›"),
-        h("span", { "aria-current": "page" }, `${team(m.home).short} ${played ? `${m.hg}–${m.ag}` : "v"} ${team(m.away).short}`)),
+        h("h1", { "aria-current": "page" }, `${team(m.home).short} ${played ? `${m.hg}–${m.ag}` : "v"} ${team(m.away).short}`)),
       h("div.hero-meta", h("span", `${fullDate(m.date)}${m.venue ? ` · ${m.venue}` : ""}`),
         played ? (d.checks?.length ? h("span.check.bad", { title: d.checks.join(" ") }, `Data check: ${d.checks.length} event ${d.checks.length === 1 ? "issue" : "issues"}`)
           : h("a.check.ok", { href: "#data", title: "Goals, scorers and substitutions reconcile with the score and line-ups" }, "Events checked")) : h("span.check.fc", "Forecast · made before kick-off")),

@@ -259,7 +259,7 @@ function tableSection(IDX, managers) {
   let sort = "table", q = "";
   const body = h("div.lg-body", { role: "rowgroup" });
   const chips = h("div.seg", { role: "group", "aria-label": "Order the table by" });
-  const search = h("input.lg-search", { type: "search", placeholder: "Find a club or manager", "aria-label": "Find a club or manager", autocomplete: "off" });
+  const search = h("input.lg-search", { type: "search", placeholder: "Arsenal, Arteta…", "aria-label": "Find a club or manager", autocomplete: "off" });
   const odds = (p, cls) => h(`span.lg-odds.${cls}`, h("i", { style: { width: `${Math.max(p * 100, p > 0 ? 3 : 0)}%` } }), h("b", pct(p)));
   const rowEl = (r) => {
     const t = r.team_id, i = pos[t], mv = i - xpos[t];

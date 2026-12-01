@@ -7,7 +7,7 @@ import { scrollToEl, flip, moving } from "./motion.js";
 import { margins, routesCard, finishingSection, winnersSection } from "./margins.js";
 
 const page = (...kids) => h("div.page.screen", ...kids);
-const screenHead = (num, title, lede) => h("header.screen-head", sign(num, title), lede ? h("p.sec-lede", lede) : null);
+const screenHead = (num, title, lede) => h("header.screen-head", sign(num, title, { level: "h1" }), lede ? h("p.sec-lede", lede) : null);
 
 // ================================================================ 02 forecast terminal
 
@@ -64,7 +64,7 @@ export async function renderForecast(main) {
 
   main.replaceChildren(h("div.terminal",
     h("div.t-bar",
-      h("span.t-brand", "FT"), h("span.t-title", "Forecast terminal"),
+      h("span.t-brand", "FT"), h("h1.t-title", "Forecast terminal"),
       h("span.t-dim", `after round ${F.as_of_round} · ${F.fixtures.length} fixtures priced by the model · times UK`),
       h("span.t-clock", `built ${state.IDX.generated.replace("T", " ").slice(0, 16)}`)),
     h("div.t-ticker", { role: "region", "aria-label": "Biggest moves in season prices since the last round", tabindex: 0 },
@@ -253,7 +253,7 @@ export async function renderRace(main, rest) {
     h("ol.cases", list.map((c) => h("li", h("div.case-head", chip(c.team_id), h("b", team(c.team_id).short), h("span", pct(c.p))), h("ul.bullets", c.why.map((w) => h("li", w))))))) : null;
 
   main.replaceChildren(page(
-    h("header.screen-head", sign("03", h("span", "Season race ", headSeason)), h("p.race-status", badge), lede),
+    h("header.screen-head", sign("03", h("span", "Season race ", headSeason), { level: "h1" }), h("p.race-status", badge), lede),
     h("div.controls", seasonSeg, metricSeg),
     h("div.race", h("div.race-main", h("div.race-top", chartTitle, bigRound), chartHost, h("div.split", h("span", "Round"), slider, roundLabel), readout, movers),
       h("div.race-side", h("p.side-label", "Tap up to three clubs to compare their lines"), legend, h("div.side-head", ptsSeg), table)),

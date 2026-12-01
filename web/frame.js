@@ -28,7 +28,7 @@ export function clubBand(id, key) {
   const c = clubColour(id), tbl = state.IDX.tables[state.IDX.current], i = tbl.findIndex((r) => r.team_id === id);
   return h("section.club-band", { vars: { "--c": c, "--ink": inkOn(c) } },
     h("div.cb-inner",
-      h("a.cb-id", { href: clubHref(id) }, crest(id, 64), h("span", h("b", team(id).name), h("small", i >= 0 ? `${nth(i + 1)} · ${tbl[i].points} pts` : ""))),
+      h("a.cb-id", { href: clubHref(id) }, crest(id, 64), h("span", h("h1", h("b", team(id).name)), h("small", i >= 0 ? `${nth(i + 1)} · ${tbl[i].points} pts` : ""))),
       strip(CLUB_TABS, key, (k) => clubHref(id, k), `${team(id).name}: chapters`)));
 }
 
@@ -37,7 +37,7 @@ export function clubBand(id, key) {
 let spy = null;
 
 function onThisPage(page) {
-  const heads = [...page.querySelectorAll(".page-body .sign-row, .page-body .screen-head h2")].filter((x) => x.textContent.trim());
+  const heads = [...page.querySelectorAll(".page-body .sign-row")].filter((x) => x.textContent.trim());
   const list = h("ol.rail-toc");
   if (heads.length < 2) return null;
   const items = heads.map((hd, i) => {

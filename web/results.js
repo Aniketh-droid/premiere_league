@@ -51,7 +51,7 @@ export async function renderResults(main, rest) {
     animate && moving() ? flip(grid, fill, { selector: "[data-flip-id]" }) : fill();
   }
   main.replaceChildren(h("div.page.screen",
-    h("header.screen-head", sign(null, "Results"), h("p.sec-lede", "Every match already played, round by round. Each opens its full analysis: what decided it, how the odds moved minute by minute, the players, the managers' changes, the shapes and the autopsy.")),
+    h("header.screen-head", sign(null, "Results", { level: "h1" }), h("p.sec-lede", "Every match already played, round by round. Each opens its full analysis: what decided it, how the odds moved minute by minute, the players, the managers' changes, the shapes and the autopsy.")),
     h("div.controls", seasonSeg), roundRail, summary, grid,
     note("A shock is a result the model gave less than a one-in-four chance before kick-off.")));
   draw();

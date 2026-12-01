@@ -118,7 +118,6 @@ export const pct = (p, dp = 0) => (p == null ? "–" : p > 0 && p < 0.005 && !dp
 export const num = (v, dp = 1) => (v == null ? "–" : Number(v).toFixed(dp));
 export const signed = (v, dp = 1) => (v == null ? "–" : `${v > 0 ? "+" : v < 0 ? "−" : "±"}${Math.abs(v).toFixed(dp)}`);
 export const nb = (s) => String(s).replace(/(\d)-(\d)/g, "$1‑$2");
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 // kick-offs are shown in UK time wherever the page is read
 const UK = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/London", weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 export function date(iso, withTime = false) {
@@ -126,7 +125,8 @@ export function date(iso, withTime = false) {
   const s = `${P.weekday} ${P.day} ${P.month}`;
   return withTime ? `${s} · ${P.hour}:${P.minute}` : s;
 }
-export const fullDate = (iso) => { const d = new Date(iso); return `${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}`; };
+const UK_DAY = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/London", day: "numeric", month: "short", year: "numeric" });
+export const fullDate = (iso) => UK_DAY.format(new Date(iso));
 export const seasonShort = (s) => `${s.slice(2, 4)}/${s.slice(7, 9)}`;
 export const fairOdds = (p) => (p > 0 ? (1 / p).toFixed(2) : "–");
 
@@ -169,9 +169,9 @@ export function icon(name, cls = "") {
 // ---------------------------------------------------------------- shared components
 
 /** A sector sign: the numbered wayfinding plate that heads every section, with a hairline under it. */
-export function sign(num, title, { id, href, go = "Open", tone } = {}) {
+export function sign(num, title, { id, href, go = "Open", tone, level = "h2" } = {}) {
   return h(`header.sign${tone ? "." + tone : ""}`,
-    h("h2.sign-row", id ? { id } : {},
+    h(`${level}.sign-row`, id ? { id } : {},
       h("span.sign-num", ball()),
       h("span.sign-title", title)),
     href ? h("a.sign-go", { href }, h("span", go), icon("arrow")) : null);

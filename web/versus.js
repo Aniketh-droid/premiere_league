@@ -182,7 +182,7 @@ export async function renderVersus(main, rest) {
   };
   seg.append(...[["players", "Players"], ["clubs", "Clubs"]].map(([k, l]) => h("button", { type: "button", "data-v": k, onclick: () => { mode = k; rest = []; go(); } }, l)));
   main.replaceChildren(h("div.page.screen",
-    h("header.screen-head", sign(null, "Versus"), h("p.sec-lede", "Put any two players, or any two clubs, side by side: the shape of their game, every number from the centre line out, and where on the pitch they live.")),
+    h("header.screen-head", sign(null, "Versus", { level: "h1" }), h("p.sec-lede", "Put any two players, or any two clubs, side by side: the shape of their game, every number from the centre line out, and where on the pitch they live.")),
     h("div.controls", seg), host,
     note("Club numbers are this season's per-game averages and their percentile against every club. Player numbers are per 90 minutes since 2025/26 with percentiles inside each position group; keepers compare only with keepers.")));
   go();

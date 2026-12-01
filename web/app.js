@@ -241,7 +241,7 @@ async function boot() {
   document.getElementById("status").replaceChildren(h("div.status-inner",
     h("span", h("i.status-dot"), `${state.IDX.current} · data through ${A.data_through ? date(A.data_through, true) : "–"} UK`),
     A.next_round ? h("span", `Next: round ${A.next_round}, ${date(A.next_kickoff, true)} UK`) : null,
-    h("span.hide-s", `Built ${date(state.IDX.generated)}`),
+    h("span", `Built ${date(state.IDX.generated)}`),
     h("a", { href: "#data" }, "Sources and checks", icon("arrow"))));
   window.addEventListener("hashchange", () => { document.title = ""; route(); });
   document.addEventListener("keydown", (e) => { if (e.key === "/" && !/input|textarea|select/i.test(document.activeElement.tagName)) { e.preventDefault(); openSearch(); } });
